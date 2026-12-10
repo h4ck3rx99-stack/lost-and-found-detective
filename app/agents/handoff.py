@@ -83,9 +83,11 @@ class HandoffAgent:
             return now - _ensure_utc(issued_at) > timedelta(hours=HANDOFF_EXPIRY_HOURS)
 
         # Anchor on claim.created_at (supports direct DB expiry mutations) and also issued event.
-        if claim.created_at is not None:
-            if now - _ensure_utc(claim.created_at) > timedelta(hours=HANDOFF_EXPIRY_HOURS):
-                return True
+        if (
+            claim.created_at is not None
+            and now - _ensure_utc(claim.created_at) > timedelta(hours=HANDOFF_EXPIRY_HOURS)
+        ):
+            return True
 
         issued_event = (
             db.query(AgentEvent)

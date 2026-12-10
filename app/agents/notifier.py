@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 from abc import ABC, abstractmethod
-from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -106,9 +105,8 @@ class NotifierAgent:
         )
         active_channels: list[str] = []
         for channel in cls._channels:
-            if channel.is_enabled():
-                if channel.send(db, notification):
-                    active_channels.append(channel.name)
+            if channel.is_enabled() and channel.send(db, notification):
+                active_channels.append(channel.name)
 
         log_event(
             db,
@@ -141,7 +139,7 @@ class NotifierAgent:
             if lost_item is None or found_item is None:
                 continue
 
-            pct = int(round(float(match.total_score) * 100))
+            pct = round(float(match.total_score) * 100)
             if lost_item.reporter_contact:
                 created.append(
                     cls._dispatch(

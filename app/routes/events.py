@@ -1,9 +1,14 @@
-"""Agent activity timeline routes (stubbed for Agent B)."""
+"""Agent activity timeline routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.models import AgentEvent
 from app.schemas import AgentEventOut
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -11,25 +16,36 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 
 @router.get("", response_model=list[AgentEventOut])
 def list_events(
-    item_id: int | None = Query(None),
-    claim_id: int | None = Query(None),
-    limit: int = Query(50, ge=1, le=200),
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
+    item_id: Annotated[int | None, Query()] = None,
+    claim_id: Annotated[int | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[AgentEventOut]:
-    """List agent events optionally filtered by item or claim."""
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Not implemented yet",
+    """List agent events optionally filtered by item or claim, newest first."""
+    query = db.query(AgentEvent)
+    if item_id is not None:
+        query = query.filter(AgentEvent.item_id == item_id)
+    if claim_id is not None:
+        query = query.filter(AgentEvent.claim_id == claim_id)
+
+    rows = (
+        query.order_by(AgentEvent.created_at.desc(), AgentEvent.id.desc())
+        .limit(limit)
+        .all()
     )
+    return [AgentEventOut.model_validate(row) for row in rows]
 
 
 @router.get("/recent", response_model=list[AgentEventOut])
 def list_recent_events(
-    limit: int = Query(50, ge=1, le=200),
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[AgentEventOut]:
     """List the most recent agent events across the platform."""
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Not implemented yet",
+    rows = (
+        db.query(AgentEvent)
+        .order_by(AgentEvent.created_at.desc(), AgentEvent.id.desc())
+        .limit(limit)
+        .all()
     )
+    return [AgentEventOut.model_validate(row) for row in rows]

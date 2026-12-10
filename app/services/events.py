@@ -75,11 +75,11 @@ def log_event(
     detail: dict[str, Any] | None = None,
     item_id: int | None = None,
     claim_id: int | None = None,
-    duration_ms: int | float | None = None,
+    duration_ms: float | None = None,
 ) -> AgentEvent:
     """Persist a sanitized AgentEvent row and emit a structured application log."""
     safe_detail = _sanitize_detail(detail)
-    safe_duration = int(round(duration_ms)) if duration_ms is not None else None
+    safe_duration = round(duration_ms) if duration_ms is not None else None
 
     event = AgentEvent(
         item_id=item_id,
@@ -129,7 +129,7 @@ def timed(
         error_exc = exc
         raise
     finally:
-        elapsed_ms = int(round((time.perf_counter() - started) * 1000))
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
         ctx["duration_ms"] = elapsed_ms
         target_db = ctx.get("db")
         if target_db is not None and not ctx.get("skip_log", False):
@@ -148,7 +148,7 @@ def timed(
                     claim_id=ctx.get("claim_id"),
                     duration_ms=elapsed_ms,
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception(
                     "Failed to record timed AgentEvent for %s.%s", agent, action
                 )

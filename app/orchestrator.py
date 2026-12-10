@@ -69,7 +69,7 @@ def _log_step_error(
             item_id=item_id,
             claim_id=claim_id,
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Failed to log error AgentEvent for %s (%s)", agent, step)
 
 
@@ -88,7 +88,7 @@ class Orchestrator:
                 with timed("Orchestrator", "step_intake", db=db, item_id=item.id) as ctx:
                     try:
                         IntakeAgent.process(db, item, image_bytes=image_bytes)
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         ctx["skip_log"] = True
                         logger.exception("IntakeAgent failed for item_id=%s", item.id)
                         _log_step_error(
@@ -104,7 +104,7 @@ class Orchestrator:
                     try:
                         matches = MatcherAgent.find_matches(db, item)
                         ctx["detail"] = {"match_count": len(matches)}
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         ctx["skip_log"] = True
                         logger.exception("MatcherAgent failed for item_id=%s", item.id)
                         _log_step_error(
@@ -119,7 +119,7 @@ class Orchestrator:
                     try:
                         sent = NotifierAgent.notify_matches(db, item, matches)
                         ctx["detail"] = {"notifications_sent": len(sent)}
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         ctx["skip_log"] = True
                         logger.exception(
                             "NotifierAgent.notify_matches failed for item_id=%s", item.id
@@ -204,7 +204,7 @@ class Orchestrator:
                                 claim_id=claim.id,
                             )
                         ctx["detail"] = {"conflict_flagged": conflict_flagged}
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         ctx["skip_log"] = True
                         logger.exception(
                             "NotifierAgent failed in on_claim_started claim_id=%s",
@@ -268,7 +268,7 @@ class Orchestrator:
                 ) as h_ctx:
                     try:
                         handoff_data = HandoffAgent.issue(db, claim)
-                    except (HandoffError, Exception) as exc:  # noqa: BLE001
+                    except (HandoffError, Exception) as exc:
                         h_ctx["skip_log"] = True
                         logger.exception(
                             "HandoffAgent.issue failed for claim_id=%s", claim.id
@@ -295,7 +295,7 @@ class Orchestrator:
                             NotifierAgent.notify_handoff_ready(
                                 db, claim, found_item, handoff_data["code"]
                             )
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         n_ctx["skip_log"] = True
                         logger.exception(
                             "NotifierAgent failed on approval for claim_id=%s", claim.id
@@ -320,7 +320,7 @@ class Orchestrator:
                         NotifierAgent.notify_verification_failed(
                             db, claim, found_item, grade_result["attempts_left"]
                         )
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         n_ctx["skip_log"] = True
                         logger.exception(
                             "NotifierAgent failed on rejection for claim_id=%s", claim.id
@@ -382,7 +382,7 @@ class Orchestrator:
             ) as n_ctx:
                 try:
                     NotifierAgent.notify_item_returned(db, found_item, claim, lost_item)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     n_ctx["skip_log"] = True
                     logger.exception(
                         "NotifierAgent.notify_item_returned failed for claim_id=%s",
