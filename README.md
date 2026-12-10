@@ -2,6 +2,7 @@
 
 **Autonomous multi-agent Lost & Found platform that matches campus items across images, text, time, and location, verifies ownership with secret-attribute quizzes, and issues single-use QR handoff passes.**
 
+[![CI](https://github.com/h4ck3rx99-stack/lost-and-found-detective/actions/workflows/ci.yml/badge.svg)](https://github.com/h4ck3rx99-stack/lost-and-found-detective/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
 ![Gemini](https://img.shields.io/badge/AI-Google%20Gemini-4285F4?logo=google&logoColor=white)
@@ -55,6 +56,9 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 
 ### 1. Code Quality
 - **Typed, modular architecture:** Strict separation of concerns across `app/models.py` (SQLAlchemy 2.x), `app/schemas.py` (Pydantic v2), `app/services/` (Gemini, Geo, Images, Events), `app/agents/` (Intake, Matcher, Verifier, Notifier, Handoff), and `app/routes/`.
+- **Small, single-purpose modules:** the AI layer is split into `gemini.py` (live client: retries, caching, honest status), `mock_ai.py` (deterministic offline fallbacks), `ai_schemas.py` (shared response contracts and normalizers), `text_safety.py` (sanitizing and redaction) and `structured_logging.py` (one Cloud Logging JSON formatter). The frontend is one file per view in `static/js/views/`, with `static/js/app.js` reduced to the hash router.
+- **Consistent FastAPI style:** every route declares dependencies with `Annotated` and the shared `DbSession` / `CurrentUser` aliases (`app/dependencies.py`).
+- **Enforced, not just claimed:** `ruff check` (pycodestyle, pyflakes, isort, bugbear, pyupgrade, simplify) and `ruff format --check` report zero findings, configured in `pyproject.toml`; GitHub Actions (`.github/workflows/ci.yml`) runs lint, format check and the full test suite, including the browser accessibility audit, on every push.
 - **Contract-driven design:** Single source of truth in `docs/CONTRACT.md` with type hints and docstrings on all public classes and functions.
 
 ### 2. Security
@@ -80,7 +84,7 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 - **Automated WCAG 2.1 AA audit in a real browser:** `tests/test_a11y_browser.py` boots the app, seeds data, and runs axe-core (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) on all 10 JS-rendered routes (dashboard, browse, both report forms, item details, claim, inbox, security desk, agent activity): **0 violations**. The audit caught and we fixed label-in-name mismatches (WCAG 2.5.3) and a duplicate tab stop on every case card.
 - **Camera & dialogs:** the camera viewfinder opens in the same focus-trapped, Escape-closable modal as the rest of the app, and stops the camera stream when closed.
 - **Semantic HTML & ARIA:** `static/index.html` declares `<html lang="en">`, a skip link (`#main-content`), a single `<main>` landmark, `aria-live="polite"` regions (`#nav-unread-badge`, `#toast-root`), `aria-label` on icon-only buttons, and zero positive `tabindex` values—verified by `tests/test_accessibility.py`.
-- **Frontend UX:** `static/css/style.css` and `static/js/app.js` provide keyboard-accessible navigation, focus-visible styles, and responsive layouts without build-tool overhead.
+- **Frontend UX:** `static/css/style.css` and the view modules in `static/js/views/` provide keyboard-accessible navigation, focus-visible styles, and responsive layouts without build-tool overhead.
 
 ### 6. Alignment (Lost & Found Problem Statement)
 - Covers every clause of the problem statement end-to-end: multimodal matching (images, descriptions, timestamps, campus locations), autonomous match identification, 3-question ownership verification, multi-channel in-app notifications, single-use QR handoff, and a live `AgentEvent` audit timeline (`app/orchestrator.py`).
@@ -98,10 +102,10 @@ See [Google Cloud & AI services used](#google-cloud--ai-services-used) below.
 | **Gemini API (`google-genai`)** | Vision captioning, structured `public_attrs`/`private_attrs` extraction, `gemini-embedding-001` vectors, answer grading, and match explanations; live status exposed as `gemini_status` on `/health` | `app/services/gemini.py`, `app/config.py` |
 | **Google Cloud Run** | Hosts the live demo (`asia-south1`, non-root container on `$PORT`, always-warm single instance) | `Dockerfile`, `app/main.py` |
 | **Google Secret Manager** | `GEMINI_API_KEY` injected at runtime with `--set-secrets`; never baked into the image or repo | `Dockerfile`, `app/config.py` |
-| **Cloud Logging (Structured JSON)** | Single-line JSON logs with `severity`, `agent`, `action`, `item_id`, `claim_id`, parsed natively by Cloud Logging | `app/services/events.py` (`_CloudJsonFormatter`) |
+| **Cloud Logging (Structured JSON)** | Single-line JSON logs with `severity`, `agent`, `action`, `item_id`, `claim_id`, parsed natively by Cloud Logging | `app/services/structured_logging.py` (`CloudRunJsonFormatter`, with secret/PII redaction) |
 | **Cloud Build + Artifact Registry** | Source-based container builds via `gcloud run deploy --source .`; image stored in Artifact Registry | `Dockerfile`, `.dockerignore` |
 | **Google Identity Services (Sign in with Google)** | Official Google button + ID tokens in the browser; tokens verified on the server with `google-auth` | `static/js/auth.js`, `app/services/auth.py`, `app/routes/auth.py` |
-| **Google Maps Embed** | Interactive campus location map embed on item detail views | `static/js/app.js` |
+| **Google Maps Embed** | Interactive campus location map embed on item detail views | `static/js/views/item-detail.js` |
 | **Google Antigravity** | Parallel multi-agent engineering workflow (`Agent 0` + `A/B/C/D` under `docs/CONTRACT.md`) | `AGENTS.md`, `docs/CONTRACT.md` |
 
 ---
@@ -253,6 +257,7 @@ Open `http://localhost:8000` in your browser. No `GEMINI_API_KEY` is required—
 ### Running Tests & Seeding
 
 ```bash
+ruff check . && ruff format --check .  # lint + formatting (zero findings)
 python -m playwright install chromium   # once, for the browser accessibility audit
 pytest -v          # Runs all unit, privacy, security, auth, workflow and axe-core accessibility tests in Mock Mode
 python seed.py     # Resets DB, seeds 12 campus items from seed_images/, prints match table + pair/decoy checks

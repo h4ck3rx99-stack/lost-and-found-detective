@@ -156,12 +156,8 @@ class Orchestrator:
         lost_item_id: int | None = None,
     ) -> Claim:
         """Run VerifierAgent.start_claim -> NotifierAgent(claim_received / flagged)."""
-        with timed(
-            "Orchestrator", "on_claim_started", db=db, item_id=found_item_id
-        ) as flow_ctx:
-            with timed(
-                "Orchestrator", "step_start_claim", db=db, item_id=found_item_id
-            ) as ctx:
+        with timed("Orchestrator", "on_claim_started", db=db, item_id=found_item_id) as flow_ctx:
+            with timed("Orchestrator", "step_start_claim", db=db, item_id=found_item_id) as ctx:
                 try:
                     claim, conflict_flagged = VerifierAgent.start_claim(
                         db=db,
@@ -231,12 +227,8 @@ class Orchestrator:
         answers: list[str],
     ) -> dict[str, Any]:
         """Run VerifierAgent.grade -> HandoffAgent.issue (if approved) -> NotifierAgent."""
-        with timed(
-            "Orchestrator", "on_answers_submitted", db=db, claim_id=claim_id
-        ) as flow_ctx:
-            with timed(
-                "Orchestrator", "step_grade_answers", db=db, claim_id=claim_id
-            ) as ctx:
+        with timed("Orchestrator", "on_answers_submitted", db=db, claim_id=claim_id) as flow_ctx:
+            with timed("Orchestrator", "step_grade_answers", db=db, claim_id=claim_id) as ctx:
                 try:
                     grade_result = VerifierAgent.grade(db, claim_id=claim_id, answers=answers)
                 except VerificationError as exc:
@@ -270,9 +262,7 @@ class Orchestrator:
                         handoff_data = HandoffAgent.issue(db, claim)
                     except (HandoffError, Exception) as exc:
                         h_ctx["skip_log"] = True
-                        logger.exception(
-                            "HandoffAgent.issue failed for claim_id=%s", claim.id
-                        )
+                        logger.exception("HandoffAgent.issue failed for claim_id=%s", claim.id)
                         _log_step_error(
                             db,
                             agent="HandoffAgent",

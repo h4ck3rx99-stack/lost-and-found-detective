@@ -17,7 +17,7 @@ from PIL import (
 )
 
 from app.config import settings
-from app.services.gemini import get_structured_logger
+from app.services.structured_logging import get_structured_logger
 
 logger = get_structured_logger(__name__, default_agent="ImageService")
 
@@ -35,11 +35,7 @@ def _detect_magic_format(image_bytes: bytes) -> str | None:
         return "JPEG"
     if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
         return "PNG"
-    if (
-        len(image_bytes) >= 12
-        and image_bytes[:4] == b"RIFF"
-        and image_bytes[8:12] == b"WEBP"
-    ):
+    if len(image_bytes) >= 12 and image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP":
         return "WEBP"
     return None
 
@@ -60,9 +56,7 @@ def _resolve_media_dirs() -> tuple[Path, Path]:
 
 def _to_white_backed_rgb(image: Image.Image) -> Image.Image:
     """Convert any image mode (including transparent PNG/WEBP) to white-backed RGB."""
-    if image.mode in ("RGBA", "LA") or (
-        image.mode == "P" and "transparency" in image.info
-    ):
+    if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
         rgba = image.convert("RGBA")
         background = Image.new("RGB", rgba.size, (255, 255, 255))
         background.paste(rgba, mask=rgba.split()[3])

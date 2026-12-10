@@ -70,9 +70,7 @@ def resolve_coordinates(
             WGS84 bounds, or an unknown location is given without coordinates.
     """
     if (lat is None) != (lng is None):
-        raise ValueError(
-            "Provide both lat and lng, or omit both to look up a campus location."
-        )
+        raise ValueError("Provide both lat and lng, or omit both to look up a campus location.")
 
     if lat is not None and lng is not None:
         lat_val = float(lat)
@@ -99,10 +97,7 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     d_phi = math.radians(lat2 - lat1)
     d_lambda = math.radians(lng2 - lng1)
 
-    a = (
-        math.sin(d_phi / 2.0) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
-    )
+    a = math.sin(d_phi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
     c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
     return earth_radius_km * c
 

@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
 from app.config import settings
+from app.dependencies import CurrentUser
 from app.schemas import AuthConfigOut, AuthUserOut
-from app.services.auth import GoogleUser, current_google_user, google_sign_in_enabled
+from app.services.auth import google_sign_in_enabled
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -24,7 +23,7 @@ def auth_config() -> AuthConfigOut:
 
 
 @router.get("/me", response_model=AuthUserOut)
-def auth_me(user: Annotated[GoogleUser | None, Depends(current_google_user)]) -> AuthUserOut:
+def auth_me(user: CurrentUser) -> AuthUserOut:
     """Return the caller's verified Google identity."""
     if user is None:
         raise HTTPException(

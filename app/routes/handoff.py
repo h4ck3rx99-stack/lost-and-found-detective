@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import field_validator
-from sqlalchemy.orm import Session
 
 from app.agents.handoff import HandoffError
-from app.db import get_db
+from app.dependencies import DbSession
 from app.orchestrator import Orchestrator
 from app.schemas import HandoffVerifyIn, HandoffVerifyOut, ItemPublic
 from app.services.events import enforce_rate_limit
@@ -48,7 +46,7 @@ def _extract_client_ip(request: Request) -> str:
 def verify_handoff(
     payload: ValidatedHandoffVerifyIn,
     request: Request,
-    db: Annotated[Session, Depends(get_db)],
+    db: DbSession,
 ) -> HandoffVerifyOut:
     """Redeem a handoff code and mark item recovery complete."""
     client_ip = _extract_client_ip(request)

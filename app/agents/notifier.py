@@ -53,8 +53,7 @@ class EmailChannel(NotificationChannel):
     def is_enabled(self) -> bool:
         """Enable only when SMTP_HOST and SMTP_FROM are configured."""
         return bool(
-            os.environ.get("SMTP_HOST", "").strip()
-            and os.environ.get("SMTP_FROM", "").strip()
+            os.environ.get("SMTP_HOST", "").strip() and os.environ.get("SMTP_FROM", "").strip()
         )
 
     def send(self, db: Session, notification: Notification) -> bool:
@@ -179,7 +178,8 @@ class NotifierAgent:
                         title=f"Possible owner match ({pct}%)",
                         body=(
                             f"A lost report for '{lost_item.title}' near {lost_item.location_name} "
-                            f"matches the '{found_item.title}' you reported at {found_item.location_name}."
+                            f"matches the '{found_item.title}' you reported at "
+                            f"{found_item.location_name}."
                         ),
                     )
                 )
@@ -293,7 +293,8 @@ class NotifierAgent:
                     title=f"Verified owner ready for pickup: {found_item.title}",
                     body=(
                         f"A claimant passed verification for '{found_item.title}' found at "
-                        f"{found_item.location_name}. Handoff code {code} is ready for desk verification."
+                        f"{found_item.location_name}. Handoff code {code} is ready for "
+                        "desk verification."
                     ),
                     claim_id=claim.id,
                 )

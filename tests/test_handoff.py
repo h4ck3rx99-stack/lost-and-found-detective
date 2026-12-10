@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tests.conftest import make_test_image_bytes
@@ -13,7 +13,7 @@ def _setup_approved_claim(client: Any, db_session: Any) -> tuple[int, int, int, 
     """Create a lost+found pair, approve a claim, and return (lost_id, found_id, claim_id, code)."""
     from app.models import Item
 
-    now = datetime(2026, 12, 10, 8, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 8, 0, 0, tzinfo=UTC)
 
     lost_resp = client.post(
         "/api/items",
@@ -92,9 +92,7 @@ def test_handoff_code_format() -> None:
     assert re.fullmatch(r"[A-Z0-9-]{6,24}", code), f"Unexpected handoff code format: {code!r}"
 
 
-def test_handoff_single_use_and_marks_both_items_returned(
-    client: Any, db_session: Any
-) -> None:
+def test_handoff_single_use_and_marks_both_items_returned(client: Any, db_session: Any) -> None:
     """Redeeming a valid code marks both lost and found items returned and blocks reuse."""
     lost_id, found_id, _claim_id, code = _setup_approved_claim(client, db_session)
 
@@ -122,7 +120,7 @@ def test_expired_handoff_code_rejected(client: Any, db_session: Any) -> None:
     _lost_id, _found_id, claim_id, code = _setup_approved_claim(client, db_session)
 
     claim = db_session.query(Claim).filter(Claim.id == claim_id).one()
-    old_time = datetime.now(timezone.utc) - timedelta(days=30)
+    old_time = datetime.now(UTC) - timedelta(days=30)
     if hasattr(claim, "handoff_expires_at"):
         claim.handoff_expires_at = old_time
     elif hasattr(claim, "expires_at"):

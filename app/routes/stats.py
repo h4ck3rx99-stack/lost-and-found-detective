@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from sqlalchemy import func
-from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.dependencies import DbSession
 from app.models import Item, Match
 from app.schemas import StatsOut
 
@@ -16,12 +13,10 @@ router = APIRouter(prefix="/api", tags=["stats"])
 
 
 @router.get("/stats", response_model=StatsOut)
-def get_stats(db: Annotated[Session, Depends(get_db)]) -> StatsOut:
+def get_stats(db: DbSession) -> StatsOut:
     """Return aggregate lost/found, match, and recovery statistics."""
     grouped_counts = (
-        db.query(Item.type, Item.status, func.count(Item.id))
-        .group_by(Item.type, Item.status)
-        .all()
+        db.query(Item.type, Item.status, func.count(Item.id)).group_by(Item.type, Item.status).all()
     )
 
     lost_open = 0
@@ -52,9 +47,7 @@ def get_stats(db: Annotated[Session, Depends(get_db)]) -> StatsOut:
     ).one()
     matches = int(match_count_raw or 0)
     avg_match_score = round(float(avg_score_raw), 4) if avg_score_raw is not None else 0.0
-    recovery_rate = (
-        round(min(1.0, returned / total_lost), 4) if total_lost > 0 else 0.0
-    )
+    recovery_rate = round(min(1.0, returned / total_lost), 4) if total_lost > 0 else 0.0
 
     return StatsOut(
         lost_open=lost_open,

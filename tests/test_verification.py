@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from tests.conftest import make_test_image_bytes
@@ -12,7 +12,7 @@ def _create_found_item(client: Any, db_session: Any, contact: str = "finder@svya
     """Create a found item with deterministic private_attrs for verification tests."""
     from app.models import Item
 
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     resp = client.post(
         "/api/items",
         data={

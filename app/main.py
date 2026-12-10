@@ -32,25 +32,30 @@ PUBLIC_MEDIA_DIR = Path(settings.MEDIA_DIR) / "public"
 # uses (Google Fonts, Google Identity Services, the Google Maps embed, and the pinned
 # jsQR build for the Security Desk scanner). FastAPI's /docs and /redoc pages rely on
 # inline scripts and are served without it.
-CONTENT_SECURITY_POLICY = "; ".join(
-    [
-        "default-src 'self'",
+CSP_DIRECTIVES: tuple[str, ...] = (
+    "default-src 'self'",
+    (
         "script-src 'self' https://accounts.google.com/gsi/client "
-        "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/",
+        "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/"
+    ),
+    (
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
-        "https://accounts.google.com/gsi/style",
-        "font-src 'self' https://fonts.gstatic.com",
-        "img-src 'self' data: blob: https://*.googleusercontent.com",
-        "connect-src 'self' https://accounts.google.com/gsi/ https://fonts.googleapis.com",
+        "https://accounts.google.com/gsi/style"
+    ),
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https://*.googleusercontent.com",
+    "connect-src 'self' https://accounts.google.com/gsi/ https://fonts.googleapis.com",
+    (
         "frame-src https://accounts.google.com/gsi/ https://www.google.com/maps "
-        "https://maps.google.com",
-        "media-src 'self' blob:",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-    ]
+        "https://maps.google.com"
+    ),
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
 )
+CONTENT_SECURITY_POLICY = "; ".join(CSP_DIRECTIVES)
 CSP_EXEMPT_PATHS = frozenset({"/docs", "/redoc", "/docs/oauth2-redirect"})
 
 
@@ -87,9 +92,7 @@ def create_app() -> FastAPI:
         response: Response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault(
-            "Referrer-Policy", "strict-origin-when-cross-origin"
-        )
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
             "Permissions-Policy", "camera=(self), microphone=(), geolocation=()"
         )

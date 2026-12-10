@@ -5,7 +5,7 @@ reporter_contact, and claim answers never leak through public endpoints.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tests.conftest import make_test_image_bytes
@@ -26,7 +26,7 @@ def test_public_endpoints_never_leak_private_data(client: Any, db_session: Any) 
 
     finder_contact = "secret.finder.999@svyasa.edu.in"
     loser_contact = "secret.loser.111@svyasa.edu.in"
-    now = datetime(2026, 12, 10, 9, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 9, 0, 0, tzinfo=UTC)
 
     # 1. Report a lost item
     lost_resp = client.post(

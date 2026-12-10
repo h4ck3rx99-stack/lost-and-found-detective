@@ -18,11 +18,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models import AgentEvent, Item
-from app.services.gemini import (
-    ALLOWED_CATEGORIES,
-    gemini_service,
-    get_structured_logger,
-)
+from app.services.ai_schemas import ALLOWED_CATEGORIES
+from app.services.gemini import gemini_service
+from app.services.structured_logging import get_structured_logger
 
 logger = get_structured_logger(__name__, default_agent="IntakeAgent")
 
@@ -139,9 +137,7 @@ class IntakeAgent:
         )
 
         if raw_bytes is not None and visual_caption and visual_caption != text_for_embedding:
-            text_emb, image_emb = gemini_service.embed_texts(
-                [text_for_embedding, visual_caption]
-            )
+            text_emb, image_emb = gemini_service.embed_texts([text_for_embedding, visual_caption])
             item.text_emb = text_emb
             item.image_emb = image_emb
         else:

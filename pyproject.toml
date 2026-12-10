@@ -1,0 +1,32 @@
+[project]
+name = "backtrack"
+version = "0.1.0"
+description = "Agentic campus Lost & Found: Gemini-powered matching, ownership verification and QR handoff."
+readme = "README.md"
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [".venv", "data", "seed_images"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import sorting
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "SIM",  # simplify
+    "C4",   # comprehensions
+    "ISC",  # implicit string concatenation
+    "FLY",  # static join -> f-string
+    "RUF100",  # unused noqa
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

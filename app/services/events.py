@@ -1,24 +1,21 @@
-"""Audit logging, structured Cloud JSON logging, rate limiting, and timing helpers."""
+"""AgentEvent audit logging, rate limiting, and timing helpers."""
 
 from __future__ import annotations
 
-import json
 import logging
 import re
-import sys
 import threading
 import time
 from collections import defaultdict, deque
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.models import AgentEvent
+from app.services.structured_logging import configure_structured_logging
 
-_CLOUD_LOGGER_NAME = "app"
 logger = logging.getLogger(__name__)
 
 _FORBIDDEN_KEYS: frozenset[str] = frozenset(
@@ -44,37 +41,6 @@ _FORBIDDEN_KEYS: frozenset[str] = frozenset(
 )
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9-.]+")
-
-
-class _CloudJsonFormatter(logging.Formatter):
-    """Format log records as single-line JSON compatible with Google Cloud Logging."""
-
-    def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "severity": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
-        }
-        for field in ("agent", "action", "item_id", "claim_id"):
-            payload[field] = getattr(record, field, None)
-        duration_ms = getattr(record, "duration_ms", None)
-        if duration_ms is not None:
-            payload["duration_ms"] = duration_ms
-        if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
-        return json.dumps(payload, default=str, ensure_ascii=False)
-
-
-def configure_structured_logging() -> None:
-    """Attach a stdout JSON StreamHandler to the `app` logger hierarchy once."""
-    app_logger = logging.getLogger(_CLOUD_LOGGER_NAME)
-    if not app_logger.handlers:
-        handler = logging.StreamHandler(sys.stdout)
-        handler.setFormatter(_CloudJsonFormatter())
-        app_logger.addHandler(handler)
-        app_logger.setLevel(logging.INFO)
-        app_logger.propagate = False
 
 
 configure_structured_logging()

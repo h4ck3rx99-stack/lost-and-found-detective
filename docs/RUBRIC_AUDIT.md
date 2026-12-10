@@ -21,7 +21,7 @@ Scores are deliberately conservative; every claim points at a file or a command 
 
 | Parameter | Score | Evidence | Gap |
 | :--- | :---: | :--- | :--- |
-| **Code Quality** | 8 / 10 | Layered `models` / `schemas` / `services` / `agents` / `routes`; type hints and docstrings throughout; pinned deps; `docs/CONTRACT.md` kept in sync. | `app/services/gemini.py` (~1.1k lines) and `static/js/app.js` (~80 KB) are large single files. |
+| **Code Quality** | 9 / 10 | Layered `models` / `schemas` / `services` / `agents` / `routes`; AI layer split into live client, mock, schemas, text safety and logging modules; one JS file per view; `Annotated` dependencies with shared aliases; ruff lint + format at zero findings (`pyproject.toml`); GitHub Actions CI runs lint and all tests; docstrings and type hints throughout. | `mock_ai.py` (~580 lines) is still the largest module; no static type checker (mypy) in CI. |
 | **Security** | 9 / 10 | Google Sign-In verified server-side (`app/services/auth.py`: signature, audience, expiry, `email_verified`), identity taken only from the token, claim ownership enforced (403); private fields never public (sentinel leak test); blurred found photos; approval-gated originals; magic-byte/8 MB/EXIF checks; 429 rate limits; strict CSP (no inline/eval scripts, `frame-ancestors 'none'`) + Permissions-Policy + HSTS; key in Secret Manager; non-root container. | In-memory rate limiter; style-src still allows inline styles. |
 | **Efficiency** | 8 / 10 | Embeddings computed once and cached; capped list/event queries; client-side photo downscale before upload; server resize to 1024px; verified Google tokens cached until expiry; runtime image excludes test deps. | Matcher scans candidates in Python; SQLite pins the backend to one instance. |
 | **Testing** | 9.5 / 10 | 34 deterministic offline tests: scoring/gates, privacy leaks, security, efficiency, verification, handoff, E2E workflow, a11y markup, health status, sign-in enforcement/forgery/ownership, required photo, CSP, plus a real-browser axe-core audit of all 10 routes. | No coverage report. |
@@ -29,7 +29,7 @@ Scores are deliberately conservative; every claim points at a file or a command 
 | **Alignment** | 9 / 10 | Every clause covered: photo (required; upload or live camera), descriptions, timestamps, locations, autonomous matching, 3-question verification, notifications, QR handoff, orchestrated agent timeline. | Notifications are in-app only. |
 | **Google Services** | 9 / 10 | Gemini (extraction, captions, `gemini-embedding-001`, grading, explanations), Cloud Run, Secret Manager, Cloud Build + Artifact Registry, Cloud Logging (structured JSON), Google Identity Services sign-in, Maps embed. | Gemini key still reports free-tier quota until the AI Studio project tier upgrade applies. |
 
-**Overall:** ~8.8 / 10
+**Overall:** ~8.9 / 10
 
 ## Changes in this pass
 
@@ -40,6 +40,7 @@ Scores are deliberately conservative; every claim points at a file or a command 
 5. Google Sign-In required for personal actions, verified server-side, with tests.
 6. Vercel frontend proxying to a single Cloud Run backend (one database, key stays in Google Cloud).
 7. Strict CSP + HSTS, and an axe-core WCAG 2.1 AA browser audit (fixed label-in-name and duplicate tab-stop issues it found).
+8. Code-quality pass: ruff to zero findings, `gemini.py` (1,145 lines) and `app.js` (1,938 lines) split into focused modules, duplicate JSON log formatter merged, `Annotated` dependencies everywhere, CI workflow.
 
 ## Recommended next steps
 

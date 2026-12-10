@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import inspect
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
+from typing import Annotated, Any
 
 from fastapi import (
     APIRouter,
-    Depends,
     File,
     Form,
     HTTPException,
@@ -21,13 +20,14 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.agents.intake import IntakeAgent
 from app.agents.matcher import MatcherAgent
-from app.db import get_db
+from app.dependencies import CurrentUser, DbSession
 from app.models import Item, Match
 from app.schemas import ItemPublic, ItemReportResponse, MatchOut
-from app.services.auth import GoogleUser, current_google_user, resolve_identity
-from app.services.gemini import get_structured_logger, sanitize_plain_text
+from app.services.auth import resolve_identity
 from app.services.geo import resolve_coordinates
 from app.services.images import save_item_images
+from app.services.structured_logging import get_structured_logger
+from app.services.text_safety import sanitize_plain_text
 
 logger = get_structured_logger(__name__, default_agent="ItemsRoute")
 
@@ -40,6 +40,9 @@ NAME_MAX_LEN = 120
 CONTACT_MAX_LEN = 120
 QUERY_MAX_LEN = 200
 MAX_PAGE_LIMIT = 50
+
+PageLimit = Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)]
+PageOffset = Annotated[int, Query(ge=0)]
 
 
 def _sanitize_input(
@@ -94,8 +97,8 @@ def _parse_occurred_at(raw_value: str) -> datetime:
         ) from exc
 
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _run_orchestrator_on_item_reported(
@@ -137,18 +140,18 @@ def _run_orchestrator_on_item_reported(
 
 @router.post("/items", response_model=ItemReportResponse, status_code=status.HTTP_201_CREATED)
 async def report_item(
-    type: str = Form(...),
-    title: str = Form(...),
-    description: str = Form(...),
-    location_name: str = Form(...),
-    lat: float | None = Form(None),
-    lng: float | None = Form(None),
-    occurred_at: str = Form(...),
-    image: UploadFile = File(..., description="Required photo of the item (JPEG/PNG/WEBP)."),
-    reporter_name: str | None = Form(None),
-    reporter_contact: str | None = Form(None),
-    db: Session = Depends(get_db),
-    user: GoogleUser | None = Depends(current_google_user),
+    type: Annotated[str, Form()],
+    title: Annotated[str, Form()],
+    description: Annotated[str, Form()],
+    location_name: Annotated[str, Form()],
+    occurred_at: Annotated[str, Form()],
+    image: Annotated[UploadFile, File(description="Required photo of the item (JPEG/PNG/WEBP).")],
+    db: DbSession,
+    user: CurrentUser,
+    lat: Annotated[float | None, Form()] = None,
+    lng: Annotated[float | None, Form()] = None,
+    reporter_name: Annotated[str | None, Form()] = None,
+    reporter_contact: Annotated[str | None, Form()] = None,
 ) -> ItemReportResponse:
     """Report a lost or found item, persist media, run intake/matching, and return matches.
 
@@ -260,14 +263,14 @@ async def report_item(
 
 @router.get("/items", response_model=list[ItemPublic])
 def list_items(
-    type: str | None = Query(None),
-    category: str | None = Query(None),
-    location: str | None = Query(None),
-    status_filter: str | None = Query(None, alias="status"),
-    q: str | None = Query(None),
-    limit: int = Query(MAX_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
-    offset: int = Query(0, ge=0),
-    db: Session = Depends(get_db),
+    db: DbSession,
+    type: str | None = None,
+    category: str | None = None,
+    location: str | None = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    q: str | None = None,
+    limit: PageLimit = MAX_PAGE_LIMIT,
+    offset: PageOffset = 0,
 ) -> list[ItemPublic]:
     """List public-safe items with filtering, sanitized search, and pagination."""
     query = db.query(Item)
@@ -316,17 +319,12 @@ def list_items(
             paged = filtered[offset : offset + limit]
             return [ItemPublic.model_validate(it) for it in paged]
 
-    items = (
-        query.order_by(Item.created_at.desc(), Item.id.desc())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
+    items = query.order_by(Item.created_at.desc(), Item.id.desc()).offset(offset).limit(limit).all()
     return [ItemPublic.model_validate(it) for it in items]
 
 
 @router.get("/items/{item_id}", response_model=ItemPublic)
-def get_item(item_id: int, db: Session = Depends(get_db)) -> ItemPublic:
+def get_item(item_id: int, db: DbSession) -> ItemPublic:
     """Retrieve a single public-safe item by ID."""
     item = db.query(Item).filter(Item.id == item_id).one_or_none()
     if item is None:
@@ -340,9 +338,9 @@ def get_item(item_id: int, db: Session = Depends(get_db)) -> ItemPublic:
 @router.get("/items/{item_id}/matches", response_model=list[MatchOut])
 def get_item_matches(
     item_id: int,
-    limit: int = Query(MAX_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
-    offset: int = Query(0, ge=0),
-    db: Session = Depends(get_db),
+    db: DbSession,
+    limit: PageLimit = MAX_PAGE_LIMIT,
+    offset: PageOffset = 0,
 ) -> list[MatchOut]:
     """Retrieve candidate matches for an item ordered by total_score descending."""
     item = db.query(Item).filter(Item.id == item_id).one_or_none()
@@ -366,11 +364,11 @@ def get_item_matches(
 
 @router.get("/my/items", response_model=list[ItemPublic])
 def list_my_items(
-    contact: str | None = Query(None, max_length=CONTACT_MAX_LEN),
-    limit: int = Query(MAX_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
-    offset: int = Query(0, ge=0),
-    db: Session = Depends(get_db),
-    user: GoogleUser | None = Depends(current_google_user),
+    db: DbSession,
+    user: CurrentUser,
+    contact: Annotated[str | None, Query(max_length=CONTACT_MAX_LEN)] = None,
+    limit: PageLimit = MAX_PAGE_LIMIT,
+    offset: PageOffset = 0,
 ) -> list[ItemPublic]:
     """List the caller's own items (the signed-in Google email, else the `contact` query)."""
     clean_contact = (

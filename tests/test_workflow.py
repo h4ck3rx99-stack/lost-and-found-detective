@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tests.conftest import make_test_image_bytes
 
 
-def test_full_recovery_workflow_and_agent_event_timeline(
-    client: Any, db_session: Any
-) -> None:
+def test_full_recovery_workflow_and_agent_event_timeline(client: Any, db_session: Any) -> None:
     """Walk through the complete recovery lifecycle and verify ordered AgentEvents."""
     from app.models import Item
 
-    now = datetime(2026, 12, 10, 9, 30, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 9, 30, 0, tzinfo=UTC)
 
     # 1. Report lost item
     lost_resp = client.post(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -29,7 +29,7 @@ def _score_pair(lost: Any, found: Any) -> Any:
 
 def _make_item(**overrides: Any) -> SimpleNamespace:
     """Build a lightweight item-like object for pure scoring tests."""
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     emb = [1.0, 0.0, 0.0, 0.0]
     defaults: dict[str, Any] = {
         "id": 1,
@@ -63,7 +63,7 @@ def test_weights_sum_to_one() -> None:
 
 def test_identical_items_score_above_0_9() -> None:
     """Identical lost and found items at the same spot and time score > 0.9."""
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     lost = _make_item(id=1, type="lost", occurred_at=now)
     found = _make_item(id=2, type="found", occurred_at=now + timedelta(minutes=15))
 
@@ -84,7 +84,7 @@ def test_category_mismatch_returns_zero() -> None:
 
 def test_found_before_lost_beyond_two_hours_returns_zero() -> None:
     """Found timestamp > 2 hours before lost timestamp fails time gate (score 0)."""
-    now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
     lost = _make_item(id=1, type="lost", occurred_at=now)
     found = _make_item(id=2, type="found", occurred_at=now - timedelta(hours=3))
 
@@ -107,13 +107,11 @@ def test_location_score_same_name_and_distance_decay() -> None:
 
 def test_time_score_decays_over_days() -> None:
     """Time score is ~1.0 at 0 days and decays exponentially over 1, 7, and 14 days."""
-    now = datetime(2026, 12, 1, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
     lost = _make_item(id=1, type="lost", occurred_at=now)
 
     res_same = _score_pair(lost, _make_item(id=2, type="found", occurred_at=now))
-    res_3d = _score_pair(
-        lost, _make_item(id=3, type="found", occurred_at=now + timedelta(days=3))
-    )
+    res_3d = _score_pair(lost, _make_item(id=3, type="found", occurred_at=now + timedelta(days=3)))
     res_14d = _score_pair(
         lost, _make_item(id=4, type="found", occurred_at=now + timedelta(days=14))
     )

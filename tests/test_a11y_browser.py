@@ -79,7 +79,9 @@ def live_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
                     "reporter_name": f"{item_type.title()} Reporter",
                     "reporter_contact": f"{item_type}@svyasa.edu.in",
                 },
-                files={"image": ("bottle.jpg", make_test_image_bytes((20, 140, 140)), "image/jpeg")},
+                files={
+                    "image": ("bottle.jpg", make_test_image_bytes((20, 140, 140)), "image/jpeg")
+                },
                 timeout=30,
             )
             assert resp.status_code == 201, resp.text
@@ -95,15 +97,17 @@ def browser_page(live_server: str) -> Iterator[Any]:
     with sync_api.sync_playwright() as pw:
         try:
             browser = pw.chromium.launch()
-        except Exception as exc:  # noqa: BLE001 - missing browser build
+        except Exception as exc:
             pytest.skip(f"Chromium not installed for Playwright: {exc}")
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.csp_errors = []  # type: ignore[attr-defined]
         page.on(
             "console",
-            lambda msg: page.csp_errors.append(msg.text)  # type: ignore[attr-defined]
-            if "Content Security Policy" in msg.text
-            else None,
+            lambda msg: (
+                page.csp_errors.append(msg.text)  # type: ignore[attr-defined]
+                if "Content Security Policy" in msg.text
+                else None
+            ),
         )
         yield page
         browser.close()

@@ -7,7 +7,7 @@ import hmac
 import io
 import logging
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import qrcode
 from sqlalchemy.orm import Session, selectinload
@@ -35,8 +35,8 @@ class HandoffError(Exception):
 def _ensure_utc(dt: datetime) -> datetime:
     """Normalize a naive or aware datetime to UTC."""
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def generate_handoff_code(length: int = HANDOFF_CODE_LENGTH) -> str:
@@ -71,7 +71,7 @@ class HandoffAgent:
     @classmethod
     def _is_expired(cls, db: Session, claim: Claim) -> bool:
         """Check whether a claim's handoff code has exceeded its 48-hour validity window."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         explicit_expiry = getattr(claim, "handoff_expires_at", None) or getattr(
             claim, "expires_at", None
@@ -84,9 +84,8 @@ class HandoffAgent:
             return now - _ensure_utc(issued_at) > timedelta(hours=HANDOFF_EXPIRY_HOURS)
 
         # Anchor on claim.created_at (supports direct DB expiry mutations) and also issued event.
-        if (
-            claim.created_at is not None
-            and now - _ensure_utc(claim.created_at) > timedelta(hours=HANDOFF_EXPIRY_HOURS)
+        if claim.created_at is not None and now - _ensure_utc(claim.created_at) > timedelta(
+            hours=HANDOFF_EXPIRY_HOURS
         ):
             return True
 
@@ -125,11 +124,7 @@ class HandoffAgent:
         code = ""
         for _ in range(25):
             candidate = cls.generate_code()
-            exists = (
-                db.query(Claim.id)
-                .filter(Claim.handoff_code == candidate)
-                .first()
-            )
+            exists = db.query(Claim.id).filter(Claim.handoff_code == candidate).first()
             if exists is None:
                 code = candidate
                 break
@@ -139,9 +134,7 @@ class HandoffAgent:
 
         claim.handoff_code = code
         claim.handoff_used = False
-        claim.handoff_expires_at = datetime.now(timezone.utc) + timedelta(
-            hours=HANDOFF_EXPIRY_HOURS
-        )
+        claim.handoff_expires_at = datetime.now(UTC) + timedelta(hours=HANDOFF_EXPIRY_HOURS)
         db.flush()
 
         qr_b64 = cls.generate_qr_base64(code)

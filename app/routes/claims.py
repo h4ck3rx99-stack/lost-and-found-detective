@@ -6,13 +6,13 @@ import logging
 from pathlib import Path as FsPath
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, HTTPException, Path, Request, status
 from fastapi.responses import FileResponse
 from pydantic import Field, field_validator
 from sqlalchemy.orm import Session, selectinload
 
 from app.agents.verifier import VerificationError
-from app.db import get_db
+from app.dependencies import CurrentUser, DbSession
 from app.models import Claim
 from app.orchestrator import Orchestrator
 from app.schemas import (
@@ -22,7 +22,7 @@ from app.schemas import (
     ClaimCreateOut,
     HandoffOut,
 )
-from app.services.auth import GoogleUser, current_google_user, resolve_identity
+from app.services.auth import GoogleUser, resolve_identity
 from app.services.events import enforce_rate_limit
 
 logger = logging.getLogger(__name__)
@@ -100,8 +100,8 @@ def _extract_client_ip(request: Request) -> str:
 @router.post("", response_model=ClaimCreateOut, status_code=status.HTTP_201_CREATED)
 def create_claim(
     payload: ValidatedClaimCreateIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[GoogleUser | None, Depends(current_google_user)],
+    db: DbSession,
+    user: CurrentUser,
 ) -> ClaimCreateOut:
     """Initiate an ownership claim on a found item and generate 3 questions."""
     claimant_name, claimant_contact = resolve_identity(
@@ -131,8 +131,8 @@ def submit_claim_answers(
     claim_id: Annotated[int, Path(ge=1)],
     payload: ValidatedClaimAnswersIn,
     request: Request,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[GoogleUser | None, Depends(current_google_user)],
+    db: DbSession,
+    user: CurrentUser,
 ) -> ClaimAnswersOut:
     """Grade claim verification answers and issue handoff code on approval."""
     _require_claim_owner(db, claim_id, user)
@@ -188,8 +188,8 @@ def submit_claim_answers(
 @router.get("/{claim_id}/image")
 def get_verified_claim_image(
     claim_id: Annotated[int, Path(ge=1)],
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[GoogleUser | None, Depends(current_google_user)],
+    db: DbSession,
+    user: CurrentUser,
 ) -> FileResponse:
     """Serve the unblurred original item image only after claim approval."""
     _require_claim_owner(db, claim_id, user)

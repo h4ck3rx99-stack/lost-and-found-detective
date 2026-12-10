@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -210,8 +210,7 @@ def _seed_specs() -> list[SeedItemSpec]:
             item_type="found",
             title="Blue Umbrella",
             description=(
-                "Royal blue umbrella with a black handle, left open to dry at the "
-                "Library entrance."
+                "Royal blue umbrella with a black handle, left open to dry at the Library entrance."
             ),
             category="umbrella",
             location_name="Library",
@@ -288,8 +287,8 @@ EXPECTED_SCORES: list[tuple[str, str, str]] = [
 
 def _reset_database() -> None:
     """Drop and recreate all database tables so seeding starts from a clean state."""
-    from app.db import Base, engine
     import app.models  # noqa: F401
+    from app.db import Base, engine
 
     Path("data").mkdir(parents=True, exist_ok=True)
     Base.metadata.drop_all(bind=engine)
@@ -357,7 +356,9 @@ def seed_all() -> bool:
         os.environ.setdefault("MOCK_MODE", "1")
 
     specs = _seed_specs()
-    missing = [s.image_filename for s in specs if not (SEED_IMAGES_DIR / s.image_filename).is_file()]
+    missing = [
+        s.image_filename for s in specs if not (SEED_IMAGES_DIR / s.image_filename).is_file()
+    ]
     if missing:
         raise FileNotFoundError(f"Missing seed photos in {SEED_IMAGES_DIR}: {', '.join(missing)}")
 
@@ -367,7 +368,7 @@ def seed_all() -> bool:
     from app.db import SessionLocal
     from app.models import Match
 
-    base_time = datetime.now(timezone.utc)
+    base_time = datetime.now(UTC)
     db = SessionLocal()
     try:
         items_by_key = {
@@ -405,7 +406,10 @@ def seed_all() -> bool:
             ok = score >= PAIR_THRESHOLD if kind == "pair" else score < DECOY_CEILING
             all_ok = all_ok and ok
             rule = f">= {PAIR_THRESHOLD}" if kind == "pair" else f"< {DECOY_CEILING}"
-            print(f"{'PASS' if ok else 'FAIL'}  {lost_key:13s} -> {found_key:14s} {score:5.3f}  ({rule})")
+            print(
+                f"{'PASS' if ok else 'FAIL'}  {lost_key:13s} -> {found_key:14s} "
+                f"{score:5.3f}  ({rule})"
+            )
         return all_ok
     finally:
         db.close()

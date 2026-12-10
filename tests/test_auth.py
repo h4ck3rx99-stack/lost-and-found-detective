@@ -6,7 +6,7 @@ everything else (dependency wiring, identity override, ownership checks) is real
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -57,13 +57,15 @@ def _bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _report(client: Any, item_type: str, headers: dict[str, str] | None = None, **extra: str) -> Any:
+def _report(
+    client: Any, item_type: str, headers: dict[str, str] | None = None, **extra: str
+) -> Any:
     data = {
         "type": item_type,
         "title": "Black Earbuds Case",
         "description": "Black wireless earbuds charging case",
         "location_name": "Library",
-        "occurred_at": datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc).isoformat(),
+        "occurred_at": datetime(2026, 12, 10, 10, 0, tzinfo=UTC).isoformat(),
         **extra,
     }
     return client.post(
@@ -153,7 +155,11 @@ def test_only_claimant_can_answer_their_claim(client: Any, google_on: None) -> N
     claim_id = claim.json()["claim_id"]
 
     answers = {"answers": ["a", "b", "c"]}
-    hijack = client.post(f"/api/claims/{claim_id}/answers", json=answers, headers=_bearer("token-vikram"))
+    hijack = client.post(
+        f"/api/claims/{claim_id}/answers", json=answers, headers=_bearer("token-vikram")
+    )
     assert hijack.status_code == 403
-    own = client.post(f"/api/claims/{claim_id}/answers", json=answers, headers=_bearer("token-asha"))
+    own = client.post(
+        f"/api/claims/{claim_id}/answers", json=answers, headers=_bearer("token-asha")
+    )
     assert own.status_code == 200

@@ -90,9 +90,7 @@ class ItemPublic(BaseModel):
         if isinstance(data, dict):
             result = dict(data)
             if "public_image_url" not in result:
-                result["public_image_url"] = _to_public_image_url(
-                    result.get("public_image_path")
-                )
+                result["public_image_url"] = _to_public_image_url(result.get("public_image_path"))
             return result
 
         # ORM model path: copy strictly public-safe fields, never private/contact/embeddings.
@@ -104,9 +102,7 @@ class ItemPublic(BaseModel):
             "category": data.category,
             "public_attrs": data.public_attrs or {},
             "visual_caption": data.visual_caption or "",
-            "public_image_url": _to_public_image_url(
-                getattr(data, "public_image_path", None)
-            ),
+            "public_image_url": _to_public_image_url(getattr(data, "public_image_path", None)),
             "location_name": data.location_name,
             "lat": data.lat,
             "lng": data.lng,

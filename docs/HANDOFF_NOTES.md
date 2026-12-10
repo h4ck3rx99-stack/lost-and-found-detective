@@ -17,7 +17,7 @@
 - `.env` tracked: **No**.
 - Branches (`git branch -a`): **`main` only**.
 - `requirements.txt`: **All 12 packages pinned (`==`)**.
-- Secret scan: **0 leaked secrets** (only regex pattern `_API_KEY_RE` in `app/services/gemini.py:40`).
+- Secret scan: **0 leaked secrets** (only regex pattern `_API_KEY_RE` in `app/services/text_safety.py`).
 
 ## Optional Follow-ups for Other Agents (Do Not Block Submission)
 1. **Agent 0 (`app/main.py`):** Add response security headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`).

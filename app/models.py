@@ -1,6 +1,6 @@
 """SQLAlchemy 2.x ORM models for Backtrack."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -21,7 +21,7 @@ from app.db import Base
 
 def utc_now() -> datetime:
     """Return current timezone-aware UTC timestamp."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Item(Base):
@@ -33,15 +33,9 @@ class Item(Base):
     type: Mapped[str] = mapped_column(String(16), index=True, nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    category: Mapped[str] = mapped_column(
-        String(64), index=True, nullable=False, default="other"
-    )
-    public_attrs: Mapped[dict[str, Any]] = mapped_column(
-        JSON, nullable=False, default=dict
-    )
-    private_attrs: Mapped[dict[str, Any]] = mapped_column(
-        JSON, nullable=False, default=dict
-    )
+    category: Mapped[str] = mapped_column(String(64), index=True, nullable=False, default="other")
+    public_attrs: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    private_attrs: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     visual_caption: Mapped[str] = mapped_column(Text, nullable=False, default="")
     image_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     public_image_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
@@ -50,16 +44,10 @@ class Item(Base):
     location_name: Mapped[str] = mapped_column(String(120), nullable=False)
     lat: Mapped[float] = mapped_column(Float, nullable=False)
     lng: Mapped[float] = mapped_column(Float, nullable=False)
-    occurred_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     reporter_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    reporter_contact: Mapped[str] = mapped_column(
-        String(120), index=True, nullable=False
-    )
-    status: Mapped[str] = mapped_column(
-        String(32), index=True, nullable=False, default="open"
-    )
+    reporter_contact: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), index=True, nullable=False, default="open")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
@@ -142,20 +130,14 @@ class Claim(Base):
         ForeignKey("items.id", ondelete="SET NULL"), nullable=True
     )
     claimant_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    claimant_contact: Mapped[str] = mapped_column(
-        String(120), index=True, nullable=False
-    )
+    claimant_contact: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
     questions: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     answers: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     reasoning: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    status: Mapped[str] = mapped_column(
-        String(32), index=True, nullable=False, default="pending"
-    )
+    status: Mapped[str] = mapped_column(String(32), index=True, nullable=False, default="pending")
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    handoff_code: Mapped[str | None] = mapped_column(
-        String(32), unique=True, nullable=True
-    )
+    handoff_code: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True)
     handoff_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     handoff_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -184,9 +166,7 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    recipient_contact: Mapped[str] = mapped_column(
-        String(120), index=True, nullable=False
-    )
+    recipient_contact: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
     item_id: Mapped[int] = mapped_column(
         ForeignKey("items.id", ondelete="CASCADE"), index=True, nullable=False
     )

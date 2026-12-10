@@ -1,11 +1,11 @@
-"""Security tests: magic-byte upload checks, EXIF stripping, rate limits, sanitization, and zero-leak checks."""
+"""Security tests: upload magic bytes, EXIF stripping, rate limits, sanitization, leaks, CSP."""
 
 from __future__ import annotations
 
 import io
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ def _make_jpeg_with_exif() -> bytes:
 
 def test_upload_rejects_non_image_magic_bytes(client: Any) -> None:
     """Uploading a text/executable payload renamed to .jpg must be rejected."""
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     fake_jpg = b"MZ\x90\x00This is not a real JPEG image payload"
     resp = client.post(
         "/api/items",
@@ -48,7 +48,7 @@ def test_upload_rejects_non_image_magic_bytes(client: Any) -> None:
 
 def test_upload_rejects_oversized_image_over_8mb(client: Any) -> None:
     """Uploading an image larger than 8 MB must be rejected."""
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     oversized = b"\xff\xd8\xff" + (b"\x00" * (8 * 1024 * 1024 + 1024))
     resp = client.post(
         "/api/items",
@@ -66,13 +66,11 @@ def test_upload_rejects_oversized_image_over_8mb(client: Any) -> None:
     assert resp.status_code in (400, 413), resp.text
 
 
-def test_upload_strips_exif_and_gps_from_saved_images(
-    client: Any, db_session: Any
-) -> None:
+def test_upload_strips_exif_and_gps_from_saved_images(client: Any, db_session: Any) -> None:
     """Saved private and public JPEG files must have all EXIF/GPS metadata stripped."""
     from app.models import Item
 
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     exif_bytes = _make_jpeg_with_exif()
     resp = client.post(
         "/api/items",
@@ -101,13 +99,11 @@ def test_upload_strips_exif_and_gps_from_saved_images(
             assert 0x8825 not in saved_exif
 
 
-def test_claim_answers_and_handoff_rate_limit_429(
-    client: Any, db_session: Any
-) -> None:
+def test_claim_answers_and_handoff_rate_limit_429(client: Any, db_session: Any) -> None:
     """Repeated requests to claim answers and handoff verify trigger HTTP 429."""
     from app.models import Item
 
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     found_resp = client.post(
         "/api/items",
         data={
@@ -173,7 +169,7 @@ def test_handoff_code_alphabet_and_single_use() -> None:
 
 def test_oversized_and_html_text_inputs_sanitized_or_rejected(client: Any) -> None:
     """HTML script tags are stripped/sanitized and oversized text is rejected."""
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
 
     xss_resp = client.post(
         "/api/items",
@@ -224,7 +220,7 @@ def test_no_api_key_contacts_or_private_attrs_in_events_or_public_endpoints(
         monkeypatch.setattr(config.settings, "MOCK_MODE", True)
 
     secret_contact = "private.owner.777@svyasa.edu.in"
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     resp = client.post(
         "/api/items",
         data={

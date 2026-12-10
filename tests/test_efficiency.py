@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from tests.conftest import make_test_image_bytes
 
 
-def test_reading_items_and_matches_does_not_recall_embed(
-    client: Any, monkeypatch: Any
-) -> None:
+def test_reading_items_and_matches_does_not_recall_embed(client: Any, monkeypatch: Any) -> None:
     """Embedding is computed once at intake and never re-called on read/match queries."""
     from app.services.gemini import gemini_service
 
@@ -32,7 +30,7 @@ def test_reading_items_and_matches_does_not_recall_embed(
 
     monkeypatch.setattr(gemini_service, "embed_text", _counting_embed)
 
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     r = client.post(
         "/api/items",
         data={
@@ -65,7 +63,7 @@ def test_reading_items_and_matches_does_not_recall_embed(
 
 def test_items_list_respects_limit_and_max_50(client: Any) -> None:
     """GET /api/items enforces default/explicit limit and caps at 50."""
-    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC)
     for idx in range(5):
         r = client.post(
             "/api/items",

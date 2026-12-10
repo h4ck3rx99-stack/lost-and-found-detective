@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func
@@ -19,8 +19,9 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.models import AgentEvent, Item, Match
-from app.services.gemini import gemini_service, get_structured_logger
+from app.services.gemini import gemini_service
 from app.services.geo import location_score
+from app.services.structured_logging import get_structured_logger
 
 logger = get_structured_logger(__name__, default_agent="MatcherAgent")
 
@@ -47,8 +48,8 @@ class ScoreBreakdown:
 def _ensure_utc(dt: datetime) -> datetime:
     """Normalize naive or aware datetime to timezone-aware UTC."""
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _cosine_similarity(vec_a: list[float] | None, vec_b: list[float] | None) -> float:

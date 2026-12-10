@@ -83,11 +83,14 @@ def db_session(temp_db_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator
 
 
 @pytest.fixture()
-def client(db_session: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Any, None, None]:
+def client(
+    db_session: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Any, None, None]:
     """Yield a FastAPI TestClient wired to the isolated test database."""
     from fastapi.testclient import TestClient
 
-    from app import config, db as app_db
+    from app import config
+    from app import db as app_db
     from app.main import app
 
     # Patch settings for isolated mock mode and temp media directory.

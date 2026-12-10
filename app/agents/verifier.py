@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session, selectinload
@@ -41,8 +41,8 @@ def _normalize_contact(contact: str | None) -> str:
 def _ensure_utc(dt: datetime) -> datetime:
     """Normalize a datetime to timezone-aware UTC."""
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _private_secret_tokens(private_attrs: dict[str, Any]) -> list[str]:
@@ -130,13 +130,15 @@ def assess_claim_risk(
         reasons.append("no_linked_lost_report")
 
     if answers is not None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         created = _ensure_utc(claim.created_at) if claim.created_at else now
         if (now - created).total_seconds() < 3.0:
             reasons.append("rapid_submission")
 
         normalized_answers = [a.strip().lower() for a in answers]
-        if any(len(a) < 2 or a in {"idk", "na", "n/a", "none", "unknown"} for a in normalized_answers):
+        if any(
+            len(a) < 2 or a in {"idk", "na", "n/a", "none", "unknown"} for a in normalized_answers
+        ):
             reasons.append("low_detail_or_evasive_answers")
         elif len(set(normalized_answers)) < len(normalized_answers):
             reasons.append("duplicate_answers_across_questions")
@@ -187,11 +189,7 @@ class VerifierAgent:
             if lost_item.type != "lost":
                 raise VerificationError(400, "lost_item_id must refer to a lost item.")
 
-        existing_claims = (
-            db.query(Claim)
-            .filter(Claim.found_item_id == found_item_id)
-            .all()
-        )
+        existing_claims = db.query(Claim).filter(Claim.found_item_id == found_item_id).all()
         for existing in existing_claims:
             if _normalize_contact(existing.claimant_contact) == norm_contact:
                 if existing.status == "locked":

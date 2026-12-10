@@ -4,22 +4,20 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.dependencies import CurrentUser, DbSession
 from app.models import Notification
 from app.schemas import NotificationOut, OkOut
-from app.services.auth import GoogleUser, current_google_user
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
 @router.get("", response_model=list[NotificationOut])
 def list_notifications(
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[GoogleUser | None, Depends(current_google_user)],
+    db: DbSession,
+    user: CurrentUser,
     contact: Annotated[str | None, Query(max_length=120)] = None,
 ) -> list[NotificationOut]:
     """List the caller's notifications, newest first.
@@ -46,8 +44,8 @@ def list_notifications(
 @router.post("/{notification_id}/read", response_model=OkOut)
 def mark_notification_read(
     notification_id: Annotated[int, Path(ge=1)],
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[GoogleUser | None, Depends(current_google_user)],
+    db: DbSession,
+    user: CurrentUser,
 ) -> OkOut:
     """Mark one of the caller's notifications as read."""
     notification = db.get(Notification, notification_id)
