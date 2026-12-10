@@ -39,12 +39,12 @@ class SeedItemSpec:
 def _seed_specs() -> list[SeedItemSpec]:
     """Return the 12 campus seed items: 5 true pairs + 2 decoys.
 
-    Found items are reported 1-3 days after the loss. Each found description
-    carries one identifying detail (lettering, barcode sticker, colour band,
-    written roll number, lining) that IntakeAgent stores in ``private_attrs``.
+    Found items are reported 1-3 days after the loss. Descriptions only cover
+    what a passer-by could see; the details used for ownership questions live
+    in ``HIDDEN_DETAILS`` and never appear in any public field.
     """
     return [
-        # Pair 1: teal steel bottle, identified by white lettering down the side
+        # Pair 1: teal steel bottle
         SeedItemSpec(
             key="bottle_lost",
             item_type="lost",
@@ -77,7 +77,7 @@ def _seed_specs() -> list[SeedItemSpec]:
             reporter_contact="priya.nair@svyasa.edu.in",
             image_filename="bottle_found.jpg",
         ),
-        # Pair 2: ID card in a grey holder, identified by a barcode sticker
+        # Pair 2: ID card in a grey holder
         SeedItemSpec(
             key="id_lost",
             item_type="lost",
@@ -108,7 +108,7 @@ def _seed_specs() -> list[SeedItemSpec]:
             reporter_contact="karthik.rao@svyasa.edu.in",
             image_filename="id_found.jpg",
         ),
-        # Pair 3: black earbuds, identified by an orange band inside the lid
+        # Pair 3: black earbuds
         SeedItemSpec(
             key="earbuds_lost",
             item_type="lost",
@@ -139,7 +139,7 @@ def _seed_specs() -> list[SeedItemSpec]:
             reporter_contact="meera.iyer@svyasa.edu.in",
             image_filename="earbuds_found.jpg",
         ),
-        # Pair 4: white Casio calculator, identified by a roll number on the back
+        # Pair 4: white Casio calculator
         SeedItemSpec(
             key="calc_lost",
             item_type="lost",
@@ -162,8 +162,7 @@ def _seed_specs() -> list[SeedItemSpec]:
             title="Casio Calculator, White",
             description=(
                 "Found a white Casio scientific calculator with grey keys under a "
-                "seat in the Auditorium after the exam. A roll number is written "
-                "on the back."
+                "seat in the Auditorium after the exam."
             ),
             category="calculator",
             location_name="Auditorium",
@@ -172,7 +171,7 @@ def _seed_specs() -> list[SeedItemSpec]:
             reporter_contact="kulkarni@svyasa.edu.in",
             image_filename="calc_found.jpg",
         ),
-        # Pair 5: off-white drawstring backpack, identified by its dark red lining
+        # Pair 5: off-white drawstring backpack
         SeedItemSpec(
             key="bag_lost",
             item_type="lost",
@@ -220,7 +219,9 @@ def _seed_specs() -> list[SeedItemSpec]:
             reporter_contact="security@svyasa.edu.in",
             image_filename="decoy1.jpg",
         ),
-        # Decoy 2: same category as the bottle, but a clearly different bottle
+        # Decoy 2: same category as the bottle but clearly different, and handed in
+        # 14h before the bottle was lost, so the time gate must score it 0 even
+        # though dense embeddings rate any two bottles as similar.
         SeedItemSpec(
             key="decoy2",
             item_type="found",
@@ -231,13 +232,44 @@ def _seed_specs() -> list[SeedItemSpec]:
             ),
             category="bottle",
             location_name="Bus Stop",
-            offset_hours=-70.0,
+            offset_hours=-110.0,
             reporter_name="Library Staff",
             reporter_contact="library@svyasa.edu.in",
             image_filename="decoy2.jpg",
         ),
     ]
 
+
+# Details a finder tells the security desk privately. They replace the
+# private_attrs IntakeAgent extracts from the (public) description, so the
+# three ownership questions ask about things only the real owner knows.
+HIDDEN_DETAILS: dict[str, dict[str, str]] = {
+    "bottle_found": {
+        "stickers": "small round wave sticker on the base",
+        "scratches_or_damage": "light scratch on the silver cap",
+        "engravings_or_names": "initials A.S. written inside the cap",
+    },
+    "id_found": {
+        "engravings_or_names": "Diya Patel, roll number 23CS041",
+        "stickers": "yellow star sticker on the holder",
+        "contents": "metro card tucked behind the ID",
+    },
+    "earbuds_found": {
+        "scratches_or_damage": "scuff mark on top of the lid",
+        "ear_tip_color": "grey medium ear tips",
+        "engravings_or_names": "initials R.V. scratched on the base",
+    },
+    "calc_found": {
+        "engravings_or_names": "roll number 23ME112 written in marker on the back",
+        "stickers": "IEEE student branch sticker on the back",
+        "scratches_or_damage": "crack in the corner of the slide cover",
+    },
+    "bag_found": {
+        "case_or_cover": "small brass bell keychain on the drawstring",
+        "contents": "blue physics lab record notebook inside",
+        "scratches_or_damage": "ink stain at the bottom of the front",
+    },
+}
 
 # (lost key, found key, expected outcome): "pair" must reach PAIR_THRESHOLD,
 # "decoy" must stay below DECOY_CEILING. Scores come from MatcherAgent's
@@ -307,6 +339,11 @@ def _create_item_via_orchestrator(
     db.refresh(item)
 
     orchestrator.on_item_reported(db, item, image_bytes=raw_bytes)
+
+    hidden = HIDDEN_DETAILS.get(spec.key)
+    if hidden:
+        item.private_attrs = dict(hidden)
+        db.commit()
     return item
 
 
