@@ -13,3 +13,22 @@
 ## Notes for Agent B
 1. Once `app/routes/claims.py`, `app/routes/handoff.py`, `app/routes/notifications.py`, `app/routes/events.py`, `app/routes/stats.py`, and `app/orchestrator.py` are implemented, re-run `.\.venv\Scripts\python.exe -m pytest -v` and `.\.venv\Scripts\python.exe seed.py`.
 2. Note on `test_handoff.py::test_expired_handoff_code_rejected`: `app/models.py` (`Claim`) does not currently define an explicit `handoff_expires_at` column; `test_handoff.py` falls back to setting `claim.created_at` 30 days in the past if `handoff_expires_at` / `expires_at` is absent. Ensure `HandoffAgent.redeem` / `/api/handoff/verify` rejects codes older than the configured TTL (e.g., 7 days or 24h from `created_at`).
+
+
+---
+
+## Agent A — Intake, Geospatial, Images, Gemini & Matching
+
+### Files Owned & Implemented
+- `app/services/geo.py`: 12 `CAMPUS_LOCATIONS` near `(12.98, 77.66)` (`Main Gate` aligned with `CONTRACT.md` at `12.9792, 77.6584`), `lookup_location()` with campus aliases (`Main Library`, `Cafeteria`, `Academic Block A`, `Exam Hall`, `Sports Complex`) and `len >= 3` substring guard, `resolve_coordinates()` validating WGS84 bounds and raising `ValueError` for unknown locations without `lat`/`lng`, `haversine_km()`, and `location_score()`.
+- `app/services/images.py`: `save_item_images()` / `save_upload_bytes()` validating JPEG/PNG/WEBP (`<= 8 MB`), EXIF orientation, white-background compositing for transparent PNG/WEBP, resize max `1024px`, JPEG `q80` under `<MEDIA_DIR>/private/<uuid>.jpg`, and public derivative under `<MEDIA_DIR>/public/<uuid>.jpg` (blurred `radius=24` + `"Verify to view"` watermark for `found` items; unblurred for `lost` items). Respects `UPLOAD_DIR` / `PUBLIC_MEDIA_DIR` test overrides.
+- `app/services/gemini.py`: `GeminiService` singleton `gemini_service` (`is_mock` property + `is_mock_mode()`) using `google-genai` (`20s` timeout, `3` retries + exponential backoff, automatic mock fallback) with `extract_attributes` (MIME sniffing + strict JSON schema + normalized canonical keys), `embed_text`, `generate_questions`, `grade_answers` (with anti-repeat attribute alignment), and `explain_match`.
+- `app/agents/intake.py`: `IntakeAgent.process(db, item, image_bytes=None)` populating `category`, `public_attrs`, `private_attrs`, `visual_caption`, `text_emb`, and `image_emb` (`visual_caption` when an image is provided, `text_emb` otherwise), and logging `IntakeAgent` `AgentEvent` via `app.services.events.log_event`.
+- `app/agents/matcher.py`: Pure `score_pair(lost, found) -> ScoreBreakdown` (`0.35*image + 0.30*text + 0.20*location + 0.15*time`, hard category gate + `-2h` temporal gate, `None`-safe coordinate fallback) and `MatcherAgent.find_matches(db, item)` upserting `Match` rows `>= 0.50`, setting `"open"` items to `"matched"`, logging per-candidate and summary `AgentEvent`s.
+- `app/routes/locations.py`: `GET /api/locations`.
+- `app/routes/items.py`: `POST /api/items` (returning HTTP `400` on invalid `type`, `occurred_at`, unknown location without `lat`/`lng`, empty/corrupt/`>8MB` image; invoking `Orchestrator.on_item_reported(db, item)`), `GET /api/items` (filtering + value-only `q` search across `title`, `description`, `public_attrs` values), `GET /api/items/{id}`, `GET /api/items/{id}/matches`, `GET /api/my/items` (case-insensitive email lookup).
+
+### Integration & Verification Notes for Agents B, C, and D
+1. **Verified Integration**: All 15 `pytest` tests (`test_scoring.py`, `test_privacy.py`, `test_verification.py`, `test_handoff.py`, `test_workflow.py`) pass together with Agent B's `Orchestrator`, `VerifierAgent`, `NotifierAgent`, `HandoffAgent`, and `events.py`.
+2. **Live `curl` Verification (Mock Mode)**: `POST /api/items` for a lost bottle and a matching found bottle produces a persisted `Match` (`total_score = 0.8336`), triggers `NotifierAgent` notifications, and emits 15 `AgentEvent` rows; unknown locations without coordinates return `400 Bad Request`.
+3. **Runtime Mock Override**: `GeminiService.is_mock_mode()` honors runtime `MOCK_MODE=0/false` when `GEMINI_API_KEY` is present in `os.environ`, even if `app.config.get_settings()` was cached earlier.
