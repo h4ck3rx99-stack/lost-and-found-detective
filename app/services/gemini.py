@@ -184,6 +184,7 @@ _TOKEN_SYNONYMS: dict[str, str] = {
 _CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("earphones", (r"\bearphones?\b", r"\bearbuds?\b", r"\bairpods?\b", r"\bairdopes?\b", r"\bheadphones?\b", r"\btws\b", r"\banc\b")),
     ("id_card", (r"\bid\s*card\b", r"\bstudent\s*id\b", r"\bidentity\s*card\b", r"\blanyards?\b", r"\bsmart\s*card\b", r"\bbadges?\b")),
+    ("jewellery", (r"\brings?\b", r"\bwatch(?:es)?\b", r"\bsmartwatch(?:es)?\b", r"\bbracelets?\b", r"\bnecklaces?\b", r"\bearrings?\b", r"\bchains?\b", r"\bpendants?\b")),
     ("calculator", (r"\bcalculators?\b", r"\bcasio\b", r"\bfx-?991\w*", r"\bscientific\b")),
     ("bag", (r"\bbackpacks?\b", r"\bbags?\b", r"\brucksacks?\b", r"\btotes?\b", r"\bsatchels?\b", r"\bduffels?\b", r"\bpouch(?:es)?\b")),
     ("bottle", (r"\bbottles?\b", r"\bflasks?\b", r"\bthermos(?:teel)?\b", r"\bmilton\b", r"\bcello\b", r"\bhydro\b")),
@@ -195,7 +196,6 @@ _CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("laptop", (r"\blaptops?\b", r"\bmacbooks?\b", r"\bthinkpads?\b", r"\bchromebooks?\b")),
     ("stationery", (r"\bpens?\b", r"\bpencils?\b", r"\bnotebooks?\b", r"\bdiar(?:y|ies)\b", r"\bmarkers?\b", r"\bgeometry\b")),
     ("clothing", (r"\bjackets?\b", r"\bhoodies?\b", r"\bsweaters?\b", r"\bcaps?\b", r"\bhats?\b", r"\bscar(?:f|ves)\b", r"\bshirts?\b", r"\bblazers?\b")),
-    ("jewellery", (r"\brings?\b", r"\bwatch(?:es)?\b", r"\bbracelets?\b", r"\bnecklaces?\b", r"\bearrings?\b", r"\bchains?\b", r"\bpendants?\b")),
 ]
 
 _COLORS: tuple[str, ...] = (
@@ -529,21 +529,35 @@ _DEFAULT_FALLBACK_QUESTIONS: list[str] = [
 ]
 
 
+def _question_topic(question: str) -> str:
+    """Return a coarse topic key so fallback questions do not repeat the same subject."""
+    low = question.lower()
+    for topic in ("sticker", "engrav", "scratch", "dent", "cap", "lid", "pocket", "keychain", "wallpaper"):
+        if topic in low:
+            return topic
+    return low
+
+
 def _mock_generate_questions(private_attrs: dict[str, Any], category: str) -> list[str]:
     """Generate exactly 3 non-leaking questions from populated private attributes."""
     questions: list[str] = []
+    seen_topics: set[str] = set()
     for key, value in private_attrs.items():
         if value is not None and str(value).strip():
             q = _question_for_attr(str(key), category)
-            if q not in questions:
+            topic = _question_topic(q)
+            if q not in questions and topic not in seen_topics:
                 questions.append(q)
+                seen_topics.add(topic)
         if len(questions) == 3:
             return questions
 
     fallbacks = _CATEGORY_FALLBACK_QUESTIONS.get(category, _DEFAULT_FALLBACK_QUESTIONS)
     for q in fallbacks + _DEFAULT_FALLBACK_QUESTIONS:
-        if q not in questions:
+        topic = _question_topic(q)
+        if q not in questions and topic not in seen_topics:
             questions.append(q)
+            seen_topics.add(topic)
         if len(questions) == 3:
             break
     return questions[:3]
@@ -839,6 +853,11 @@ class GeminiService:
                     MAX_RETRIES,
                     redact_sensitive_text(str(exc)),
                 )
+                exc_text = str(exc)
+                if "RESOURCE_EXHAUSTED" in exc_text and (
+                    "PerDay" in exc_text or "exceeded your current quota" in exc_text
+                ):
+                    break
                 if attempt < MAX_RETRIES - 1:
                     time.sleep(0.5 * (2**attempt))
 

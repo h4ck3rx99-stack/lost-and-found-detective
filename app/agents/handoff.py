@@ -139,6 +139,9 @@ class HandoffAgent:
 
         claim.handoff_code = code
         claim.handoff_used = False
+        claim.handoff_expires_at = datetime.now(timezone.utc) + timedelta(
+            hours=HANDOFF_EXPIRY_HOURS
+        )
         db.flush()
 
         qr_b64 = cls.generate_qr_base64(code)

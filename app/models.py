@@ -157,6 +157,9 @@ class Claim(Base):
         String(32), unique=True, nullable=True
     )
     handoff_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    handoff_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
