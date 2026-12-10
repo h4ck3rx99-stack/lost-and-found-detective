@@ -1,22 +1,28 @@
-"""MatcherAgent: hard-gated multimodal + spatio-temporal candidate matching."""
+"""MatcherAgent: hard-gated multimodal + spatio-temporal candidate matching.
+
+Pre-filters candidates in SQL to open items of the opposite type and same
+category before scoring stored embeddings, then generates match explanations
+using `GEMINI_MODEL` (default ``gemini-3.8-flash``) and emits structured JSON
+logs for Google Cloud Logging.
+"""
 
 from __future__ import annotations
 
-import logging
 import math
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.models import AgentEvent, Item, Match
-from app.services.gemini import gemini_service
+from app.services.gemini import gemini_service, get_structured_logger
 from app.services.geo import location_score
 
-logger = logging.getLogger(__name__)
+logger = get_structured_logger(__name__, default_agent="MatcherAgent")
 
 WEIGHT_IMAGE: float = 0.35
 WEIGHT_TEXT: float = 0.30
@@ -169,15 +175,17 @@ class MatcherAgent:
 
     @staticmethod
     def find_matches(db: Session, item: Item) -> list[Match]:
-        """Score `item` against open/matched opposite-type items and upsert matches >= threshold."""
+        """Score `item` against open opposite-type same-category items and upsert matches."""
         overall_start = time.perf_counter()
         opposite_type = "found" if item.type == "lost" else "lost"
+        item_category = str(item.category or "other").strip().lower()
 
         candidates = (
             db.query(Item)
             .filter(
                 Item.type == opposite_type,
-                Item.status.in_(["open", "matched"]),
+                Item.status == "open",
+                func.lower(Item.category) == item_category,
                 Item.id != item.id,
             )
             .all()
@@ -275,6 +283,15 @@ class MatcherAgent:
             },
             item_id=item.id,
             duration_ms=total_ms,
+        )
+
+        logger.info(
+            "MatcherAgent evaluated=%d saved=%d notify_eligible=%d duration_ms=%d",
+            len(candidates),
+            len(saved_matches),
+            notify_eligible,
+            total_ms,
+            extra={"agent": "MatcherAgent", "item_id": item.id},
         )
 
         if not saved_matches:

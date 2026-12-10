@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import logging
 import os
 import uuid
 from pathlib import Path
@@ -18,8 +17,9 @@ from PIL import (
 )
 
 from app.config import settings
+from app.services.gemini import get_structured_logger
 
-logger = logging.getLogger(__name__)
+logger = get_structured_logger(__name__, default_agent="ImageService")
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
 MAX_IMAGE_DIMENSION = 1024
@@ -27,6 +27,21 @@ JPEG_QUALITY = 80
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 BLUR_RADIUS = 24
 WATERMARK_TEXT = "Verify to view"
+
+
+def _detect_magic_format(image_bytes: bytes) -> str | None:
+    """Inspect magic header bytes to verify true JPEG, PNG, or WEBP payload."""
+    if image_bytes.startswith(b"\xff\xd8\xff"):
+        return "JPEG"
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "PNG"
+    if (
+        len(image_bytes) >= 12
+        and image_bytes[:4] == b"RIFF"
+        and image_bytes[8:12] == b"WEBP"
+    ):
+        return "WEBP"
+    return None
 
 
 def _resolve_media_dirs() -> tuple[Path, Path]:
@@ -56,16 +71,22 @@ def _to_white_backed_rgb(image: Image.Image) -> Image.Image:
 
 
 def _load_and_normalize_image(image_bytes: bytes) -> Image.Image:
-    """Validate format/size and return an EXIF-oriented RGB image capped at 1024px."""
+    """Validate magic bytes/size, strip EXIF/GPS metadata, and resize <= 1024px."""
     if not image_bytes:
         raise ValueError("Uploaded image file is empty.")
     if len(image_bytes) > MAX_IMAGE_BYTES:
         raise ValueError("Image exceeds maximum allowed size of 8 MB.")
 
+    magic_fmt = _detect_magic_format(image_bytes)
+    if magic_fmt not in ALLOWED_IMAGE_FORMATS:
+        raise ValueError(
+            "Unsupported or invalid image magic bytes. Allowed formats: JPEG, PNG, WEBP."
+        )
+
     try:
         with Image.open(io.BytesIO(image_bytes)) as probe:
             fmt = (probe.format or "").upper()
-            if fmt not in ALLOWED_IMAGE_FORMATS:
+            if fmt != magic_fmt or fmt not in ALLOWED_IMAGE_FORMATS:
                 raise ValueError(
                     f"Unsupported image format {fmt!r}. Allowed formats: JPEG, PNG, WEBP."
                 )
@@ -78,7 +99,8 @@ def _load_and_normalize_image(image_bytes: bytes) -> Image.Image:
                 (MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION),
                 Image.Resampling.LANCZOS,
             )
-            return rgb_img.copy()
+            # Rebuild image from raw RGB pixels so all EXIF/GPS/XMP/ICC metadata is stripped.
+            return Image.frombytes("RGB", rgb_img.size, rgb_img.tobytes())
     except ValueError:
         raise
     except (UnidentifiedImageError, OSError) as exc:
@@ -145,7 +167,7 @@ def save_item_images(image_bytes: bytes, item_type: str) -> tuple[str, str]:
         public_img = normalized
 
     public_img.save(public_path, format="JPEG", quality=JPEG_QUALITY, optimize=True)
-    logger.debug("Saved item images private=%s public=%s", private_path, public_path)
+    logger.info("Saved normalized media files (%s)", item_type.strip().lower())
     return str(private_path), str(public_path)
 
 

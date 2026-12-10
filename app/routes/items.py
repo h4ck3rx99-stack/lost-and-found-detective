@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import logging
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,12 +24,43 @@ from app.agents.matcher import MatcherAgent
 from app.db import get_db
 from app.models import Item, Match
 from app.schemas import ItemPublic, ItemReportResponse, MatchOut
+from app.services.gemini import get_structured_logger, sanitize_plain_text
 from app.services.geo import resolve_coordinates
 from app.services.images import save_item_images
 
-logger = logging.getLogger(__name__)
+logger = get_structured_logger(__name__, default_agent="ItemsRoute")
 
 router = APIRouter(prefix="/api", tags=["items"])
+
+TITLE_MAX_LEN = 200
+DESCRIPTION_MAX_LEN = 2000
+LOCATION_MAX_LEN = 120
+NAME_MAX_LEN = 120
+CONTACT_MAX_LEN = 120
+QUERY_MAX_LEN = 200
+MAX_PAGE_LIMIT = 50
+
+
+def _sanitize_input(
+    raw_value: str,
+    *,
+    field_name: str,
+    max_len: int,
+    required: bool = True,
+) -> str:
+    """Strip HTML/control markup and enforce length limits on user text inputs."""
+    cleaned = sanitize_plain_text(raw_value, max_len=max_len + 1)
+    if len(cleaned) > max_len:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{field_name} must be at most {max_len} characters.",
+        )
+    if required and not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{field_name} must not be empty.",
+        )
+    return cleaned
 
 
 def _flatten_attr_values(value: Any) -> str:
@@ -119,23 +149,26 @@ async def report_item(
     db: Session = Depends(get_db),
 ) -> ItemReportResponse:
     """Report a lost or found item, persist media, run intake/matching, and return matches."""
-    item_type = type.strip().lower()
+    item_type = _sanitize_input(type, field_name="type", max_len=16).lower()
     if item_type not in ("lost", "found"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="type must be 'lost' or 'found'.",
         )
 
-    if not title.strip() or not description.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="title and description must not be empty.",
-        )
-    if not location_name.strip() or not reporter_name.strip() or not reporter_contact.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="location_name, reporter_name, and reporter_contact are required.",
-        )
+    clean_title = _sanitize_input(title, field_name="title", max_len=TITLE_MAX_LEN)
+    clean_description = _sanitize_input(
+        description, field_name="description", max_len=DESCRIPTION_MAX_LEN
+    )
+    clean_location = _sanitize_input(
+        location_name, field_name="location_name", max_len=LOCATION_MAX_LEN
+    )
+    clean_reporter_name = _sanitize_input(
+        reporter_name, field_name="reporter_name", max_len=NAME_MAX_LEN
+    )
+    clean_reporter_contact = _sanitize_input(
+        reporter_contact, field_name="reporter_contact", max_len=CONTACT_MAX_LEN
+    )
 
     if (lat is None) != (lng is None):
         raise HTTPException(
@@ -144,7 +177,7 @@ async def report_item(
         )
 
     try:
-        resolved_lat, resolved_lng = resolve_coordinates(location_name, lat, lng)
+        resolved_lat, resolved_lng = resolve_coordinates(clean_location, lat, lng)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -168,8 +201,8 @@ async def report_item(
 
     item = Item(
         type=item_type,
-        title=title.strip(),
-        description=description.strip(),
+        title=clean_title,
+        description=clean_description,
         category="other",
         public_attrs={},
         private_attrs={},
@@ -178,12 +211,12 @@ async def report_item(
         public_image_path=public_path,
         image_emb=None,
         text_emb=None,
-        location_name=location_name.strip(),
+        location_name=clean_location,
         lat=resolved_lat,
         lng=resolved_lng,
         occurred_at=occurred_dt,
-        reporter_name=reporter_name.strip(),
-        reporter_contact=reporter_contact.strip(),
+        reporter_name=clean_reporter_name,
+        reporter_contact=clean_reporter_contact,
         status="open",
     )
     db.add(item)
@@ -192,6 +225,14 @@ async def report_item(
     _run_orchestrator_on_item_reported(db, item, image_bytes)
     db.commit()
     db.refresh(item)
+
+    logger.info(
+        "Item reported type=%s category=%s status=%s",
+        item.type,
+        item.category,
+        item.status,
+        extra={"agent": "ItemsRoute", "item_id": item.id},
+    )
 
     match_filter = (
         Match.lost_item_id == item.id if item.type == "lost" else Match.found_item_id == item.id
@@ -217,13 +258,15 @@ def list_items(
     location: str | None = Query(None),
     status_filter: str | None = Query(None, alias="status"),
     q: str | None = Query(None),
+    limit: int = Query(MAX_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ) -> list[ItemPublic]:
-    """List public-safe items with optional type, category, location, status, and search filters."""
+    """List public-safe items with filtering, sanitized search, and pagination."""
     query = db.query(Item)
 
     if type and type.strip():
-        norm_type = type.strip().lower()
+        norm_type = _sanitize_input(type, field_name="type", max_len=16).lower()
         if norm_type not in ("lost", "found"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -232,27 +275,46 @@ def list_items(
         query = query.filter(Item.type == norm_type)
 
     if category and category.strip():
-        query = query.filter(Item.category == category.strip().lower())
+        clean_cat = _sanitize_input(
+            category, field_name="category", max_len=64, required=False
+        ).lower()
+        if clean_cat:
+            query = query.filter(Item.category == clean_cat)
 
     if location and location.strip():
-        query = query.filter(Item.location_name.ilike(f"%{location.strip()}%"))
+        clean_loc = _sanitize_input(
+            location, field_name="location", max_len=LOCATION_MAX_LEN, required=False
+        )
+        if clean_loc:
+            query = query.filter(Item.location_name.ilike(f"%{clean_loc}%"))
 
     if status_filter and status_filter.strip():
-        query = query.filter(Item.status == status_filter.strip().lower())
+        clean_status = _sanitize_input(
+            status_filter, field_name="status", max_len=32, required=False
+        ).lower()
+        if clean_status:
+            query = query.filter(Item.status == clean_status)
 
     if q and q.strip():
-        term = q.strip().lower()
-        items = query.order_by(Item.created_at.desc(), Item.id.desc()).all()
-        filtered = [
-            it
-            for it in items
-            if term in it.title.lower()
-            or term in it.description.lower()
-            or term in _flatten_attr_values(it.public_attrs or {}).lower()
-        ]
-        return [ItemPublic.model_validate(it) for it in filtered]
+        term = _sanitize_input(q, field_name="q", max_len=QUERY_MAX_LEN, required=False).lower()
+        if term:
+            items = query.order_by(Item.created_at.desc(), Item.id.desc()).all()
+            filtered = [
+                it
+                for it in items
+                if term in it.title.lower()
+                or term in it.description.lower()
+                or term in _flatten_attr_values(it.public_attrs or {}).lower()
+            ]
+            paged = filtered[offset : offset + limit]
+            return [ItemPublic.model_validate(it) for it in paged]
 
-    items = query.order_by(Item.created_at.desc(), Item.id.desc()).all()
+    items = (
+        query.order_by(Item.created_at.desc(), Item.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
     return [ItemPublic.model_validate(it) for it in items]
 
 
@@ -269,7 +331,12 @@ def get_item(item_id: int, db: Session = Depends(get_db)) -> ItemPublic:
 
 
 @router.get("/items/{item_id}/matches", response_model=list[MatchOut])
-def get_item_matches(item_id: int, db: Session = Depends(get_db)) -> list[MatchOut]:
+def get_item_matches(
+    item_id: int,
+    limit: int = Query(MAX_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+) -> list[MatchOut]:
     """Retrieve candidate matches for an item ordered by total_score descending."""
     item = db.query(Item).filter(Item.id == item_id).one_or_none()
     if item is None:
@@ -283,6 +350,8 @@ def get_item_matches(item_id: int, db: Session = Depends(get_db)) -> list[MatchO
         .options(joinedload(Match.lost_item), joinedload(Match.found_item))
         .filter(or_(Match.lost_item_id == item_id, Match.found_item_id == item_id))
         .order_by(Match.total_score.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
     return [MatchOut.model_validate(m) for m in matches]
@@ -291,20 +360,21 @@ def get_item_matches(item_id: int, db: Session = Depends(get_db)) -> list[MatchO
 @router.get("/my/items", response_model=list[ItemPublic])
 def list_my_items(
     contact: str = Query(..., min_length=1),
+    limit: int = Query(MAX_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ) -> list[ItemPublic]:
-    """List public-safe items reported by the specified contact identifier."""
-    clean_contact = contact.strip()
-    if not clean_contact:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="contact query parameter must not be empty.",
-        )
+    """List paginated public-safe items reported by the specified contact identifier."""
+    clean_contact = _sanitize_input(
+        contact, field_name="contact", max_len=CONTACT_MAX_LEN
+    )
 
     items = (
         db.query(Item)
         .filter(func.lower(Item.reporter_contact) == clean_contact.lower())
         .order_by(Item.created_at.desc(), Item.id.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
     return [ItemPublic.model_validate(it) for it in items]

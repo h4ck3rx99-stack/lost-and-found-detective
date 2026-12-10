@@ -1,25 +1,112 @@
-"""Gemini AI service wrapper with deterministic offline MOCK MODE fallback."""
+"""Gemini AI service wrapper with deterministic offline MOCK MODE fallback.
+
+Configured models (via `app.config.settings` / environment variables):
+- `GEMINI_MODEL` (default: ``gemini-3.8-flash``): Multimodal vision + structured JSON
+  attribute extraction, verification question generation, answer grading, and match
+  explanation generation.
+- `GEMINI_EMBED_MODEL` (default: ``gemini-embedding-001``): Vector embedding generation
+  for item text summaries and visual captions.
+"""
 
 from __future__ import annotations
 
 import difflib
 import hashlib
+import html
 import json
 import logging
 import math
 import os
 import re
+import sys
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, Field
 
 from app.config import settings
 
-logger = logging.getLogger(__name__)
-
 T = TypeVar("T")
+
+EMBEDDING_DIM = 256
+EMBEDDING_CACHE_MAX_SIZE = 1024
+GEMINI_TIMEOUT_MS = 20_000
+MAX_RETRIES = 3
+
+_API_KEY_RE = re.compile(r"AIza[0-9A-Za-z_-]{20,}")
+_QUERY_KEY_RE = re.compile(r"([?&](?:key|api_key)=)[^&\s]+", re.IGNORECASE)
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d[\d\s().-]{6,}\d)(?!\w)")
+_SCRIPT_STYLE_RE = re.compile(r"<(?:script|style)\b[^>]*>.*?</(?:script|style)>", re.IGNORECASE | re.DOTALL)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def redact_sensitive_text(message: str) -> str:
+    """Redact API keys, query key params, emails, and phone numbers from logs."""
+    cleaned = _API_KEY_RE.sub("[REDACTED_API_KEY]", message)
+    cleaned = _QUERY_KEY_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
+    cleaned = _PHONE_RE.sub("[REDACTED_CONTACT]", cleaned)
+    return cleaned
+
+
+def sanitize_plain_text(value: str, max_len: int = 2000) -> str:
+    """Strip HTML/script markup and control characters, then enforce max length."""
+    if not value:
+        return ""
+    text = html.unescape(str(value))
+    text = _SCRIPT_STYLE_RE.sub(" ", text)
+    text = _HTML_TAG_RE.sub(" ", text)
+    text = _CONTROL_CHARS_RE.sub("", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > max_len:
+        text = text[:max_len].rstrip()
+    return text
+
+
+class CloudRunJsonFormatter(logging.Formatter):
+    """Format log records as single-line JSON for Google Cloud Logging on Cloud Run."""
+
+    def __init__(self, default_agent: str = "Application") -> None:
+        super().__init__()
+        self.default_agent = default_agent
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Serialize log record with severity, message, agent, and item_id."""
+        payload: dict[str, Any] = {
+            "severity": record.levelname,
+            "message": redact_sensitive_text(record.getMessage()),
+            "agent": getattr(record, "agent", self.default_agent),
+            "item_id": getattr(record, "item_id", None),
+            "logger": record.name,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        return json.dumps(payload, ensure_ascii=False)
+
+
+def get_structured_logger(name: str, default_agent: str = "Application") -> logging.Logger:
+    """Return a logger emitting redacted structured JSON lines to stdout."""
+    structured = logging.getLogger(name)
+    has_cloud_handler = any(
+        isinstance(getattr(h, "formatter", None), CloudRunJsonFormatter)
+        for h in structured.handlers
+    )
+    if not has_cloud_handler:
+        handler = logging.StreamHandler(sys.stdout)
+        handler.setFormatter(CloudRunJsonFormatter(default_agent=default_agent))
+        structured.addHandler(handler)
+    if structured.level == logging.NOTSET:
+        structured.setLevel(logging.INFO)
+    structured.propagate = False
+    return structured
+
+
+logger = get_structured_logger(__name__, default_agent="GeminiService")
 
 ALLOWED_CATEGORIES: tuple[str, ...] = (
     "bottle",
@@ -38,10 +125,6 @@ ALLOWED_CATEGORIES: tuple[str, ...] = (
     "jewellery",
     "other",
 )
-
-EMBEDDING_DIM = 256
-GEMINI_TIMEOUT_MS = 20_000
-MAX_RETRIES = 3
 
 _STOPWORDS: frozenset[str] = frozenset(
     {
@@ -669,24 +752,41 @@ def _normalize_extracted_payload(parsed: dict[str, Any], title: str) -> dict[str
         "lock_screen_or_wallpaper",
         "other_unique_marks",
     )
-    public_attrs = {k: str(raw_public.get(k) or "").strip() for k in public_keys}
-    private_attrs = {k: str(raw_private.get(k) or "").strip() for k in private_keys}
+    public_attrs = {
+        k: sanitize_plain_text(str(raw_public.get(k) or ""), max_len=240)
+        for k in public_keys
+    }
+    private_attrs = {
+        k: sanitize_plain_text(str(raw_private.get(k) or ""), max_len=240)
+        for k in private_keys
+    }
 
     return {
         "category": category,
-        "title_suggestion": str(parsed.get("title_suggestion") or title).strip(),
+        "title_suggestion": sanitize_plain_text(
+            str(parsed.get("title_suggestion") or title), max_len=200
+        ),
         "public_attrs": public_attrs,
         "private_attrs": private_attrs,
-        "visual_caption": str(parsed.get("visual_caption") or "").strip(),
+        "visual_caption": sanitize_plain_text(
+            str(parsed.get("visual_caption") or ""), max_len=500
+        ),
     }
 
 
 class GeminiService:
-    """Wrapper around `google-genai` with retries, timeout, and mock fallback."""
+    """Wrapper around `google-genai` with client reuse, embedding cache, and fallback."""
 
     def __init__(self) -> None:
         self._client: Any | None = None
         self._client_key: str = ""
+        self._lock = threading.Lock()
+        self._embed_cache: OrderedDict[tuple[bool, str, str], list[float]] = OrderedDict()
+
+    def clear_embedding_cache(self) -> None:
+        """Clear the in-memory embedding cache (useful for isolated tests)."""
+        with self._lock:
+            self._embed_cache.clear()
 
     @property
     def is_mock(self) -> bool:
@@ -707,18 +807,19 @@ class GeminiService:
         return not bool(api_key)
 
     def _get_client(self) -> Any:
-        """Lazily construct and cache the `google.genai.Client`."""
+        """Lazily construct and reuse one `google.genai.Client` instance."""
         api_key = (os.environ.get("GEMINI_API_KEY", "") or settings.GEMINI_API_KEY).strip()
-        if self._client is None or self._client_key != api_key:
-            from google import genai
-            from google.genai import types
+        with self._lock:
+            if self._client is None or self._client_key != api_key:
+                from google import genai
+                from google.genai import types
 
-            self._client = genai.Client(
-                api_key=api_key,
-                http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
-            )
-            self._client_key = api_key
-        return self._client
+                self._client = genai.Client(
+                    api_key=api_key,
+                    http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+                )
+                self._client_key = api_key
+            return self._client
 
     def _run_with_retry(self, fn: Callable[[], T], fallback: Callable[[], T], op_name: str) -> T:
         """Execute a Gemini API call with 3 retries + exponential backoff, falling back safely."""
@@ -736,7 +837,7 @@ class GeminiService:
                     op_name,
                     attempt + 1,
                     MAX_RETRIES,
-                    exc,
+                    redact_sensitive_text(str(exc)),
                 )
                 if attempt < MAX_RETRIES - 1:
                     time.sleep(0.5 * (2**attempt))
@@ -744,7 +845,7 @@ class GeminiService:
         logger.warning(
             "Gemini %s exhausted retries (%s); falling back to mock implementation.",
             op_name,
-            last_exc,
+            redact_sensitive_text(str(last_exc)),
         )
         return fallback()
 
@@ -800,24 +901,78 @@ class GeminiService:
             "extract_attributes",
         )
 
+    def _cache_get(self, key: tuple[bool, str, str]) -> list[float] | None:
+        """Fetch cached embedding copy and refresh LRU order."""
+        with self._lock:
+            hit = self._embed_cache.get(key)
+            if hit is None:
+                return None
+            self._embed_cache.move_to_end(key)
+            return list(hit)
+
+    def _cache_put(self, key: tuple[bool, str, str], vector: list[float]) -> None:
+        """Insert embedding vector into bounded LRU cache."""
+        with self._lock:
+            self._embed_cache[key] = list(vector)
+            self._embed_cache.move_to_end(key)
+            while len(self._embed_cache) > EMBEDDING_CACHE_MAX_SIZE:
+                self._embed_cache.popitem(last=False)
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        """Return L2-normalized embeddings for a batch, using cache & single API call."""
+        if not texts:
+            return []
+
+        mock_mode = self.is_mock_mode()
+        model_name = settings.GEMINI_EMBED_MODEL
+        normalized_inputs = [
+            sanitize_plain_text(t, max_len=4000) or "campus lost and found item"
+            for t in texts
+        ]
+
+        results: dict[str, list[float]] = {}
+        uncached: list[str] = []
+        seen_uncached: set[str] = set()
+
+        for clean in normalized_inputs:
+            cache_key = (mock_mode, model_name, clean)
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                results[clean] = cached
+            elif clean not in seen_uncached:
+                seen_uncached.add(clean)
+                uncached.append(clean)
+
+        if uncached:
+            def _live_batch() -> list[list[float]]:
+                client = self._get_client()
+                response = client.models.embed_content(
+                    model=model_name,
+                    contents=uncached,
+                )
+                embeddings = getattr(response, "embeddings", None) or []
+                if len(embeddings) != len(uncached):
+                    raise ValueError(
+                        f"Expected {len(uncached)} embeddings from Gemini, got {len(embeddings)}."
+                    )
+                return [
+                    _normalize_vector([float(v) for v in emb.values])
+                    for emb in embeddings
+                ]
+
+            def _mock_batch() -> list[list[float]]:
+                return [_mock_embed_text(item) for item in uncached]
+
+            computed = self._run_with_retry(_live_batch, _mock_batch, "embed_texts")
+            for clean, vec in zip(uncached, computed, strict=True):
+                results[clean] = vec
+                self._cache_put((mock_mode, model_name, clean), vec)
+
+        return [list(results[clean]) for clean in normalized_inputs]
+
     def embed_text(self, text: str) -> list[float]:
-        """Return an L2-normalized embedding vector for text."""
-        clean_text = text.strip() or "campus lost and found item"
-
-        def _live_call() -> list[float]:
-            client = self._get_client()
-            result = client.models.embed_content(
-                model=settings.GEMINI_EMBED_MODEL,
-                contents=clean_text,
-            )
-            values = list(result.embeddings[0].values)
-            return _normalize_vector([float(v) for v in values])
-
-        return self._run_with_retry(
-            _live_call,
-            lambda: _mock_embed_text(clean_text),
-            "embed_text",
-        )
+        """Return an L2-normalized embedding vector for text (cached)."""
+        return self.embed_texts([text])[0]
 
     def generate_questions(
         self,
