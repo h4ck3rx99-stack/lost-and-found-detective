@@ -1,5 +1,5 @@
 /**
- * Reusable UI components and safe browser utilities for Lost & Found Detective.
+ * Reusable UI components and safe browser utilities for Backtrack.
  */
 (function (global) {
   "use strict";
@@ -79,7 +79,7 @@
   }
 
   function formatCaseId(id) {
-    return `CASE-${String(id ?? 0).padStart(4, "0")}`;
+    return `CASE #LF-${String(id ?? 0).padStart(4, "0")}`;
   }
 
   function parseUtcDate(iso) {
@@ -101,6 +101,14 @@
       hour: "2-digit",
       minute: "2-digit"
     });
+  }
+
+  /** Format an ISO timestamp as a 24h HH:MM:SS clock for case-log rows. */
+  function formatClock(iso) {
+    const d = parseUtcDate(iso);
+    if (!d) return "--:--:--";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
   function formatRelativeTime(iso) {
@@ -133,7 +141,16 @@
       lock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
       pin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s7-5.5 7-12a7 7 0 1 0-14 0c0 6.5 7 12 7 12Z"/><circle cx="12" cy="10" r="2.5"/></svg>`,
       clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
-      search: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+      search: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+      tag: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>`,
+      camera: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`,
+      upload: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>`,
+      check: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`,
+      building: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M3 21h18M8 8h3M8 12h3M8 16h3"/></svg>`,
+      bell: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>`,
+      sparkle: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>`,
+      percent: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>`,
+      returned: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>`,
       IntakeAgent: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>`,
       MatcherAgent: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m21 21-6-6"/></svg>`,
       VerifierAgent: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>`,
@@ -146,38 +163,35 @@
 
   function ItemCard(item) {
     const isFound = item.type === "found";
+    const kind = isFound ? "found" : "lost";
     const imgSrc = toPublicImageSrc(item.public_image_url);
     const safeTitle = escapeHtml(item.title);
+    const caseId = formatCaseId(item.id);
     const mediaHtml = imgSrc
       ? `<img src="${escapeHtml(imgSrc)}" alt="${isFound ? `Blurred preview of found item: ${safeTitle}` : `Photo of lost item: ${safeTitle}`}" loading="lazy" />`
-      : `<div class="case-media-empty"><span>No photo attached</span></div>`;
+      : `<div class="case-media-empty">${iconSvg("camera")}<span>No photo attached</span></div>`;
 
-    const lockHtml = isFound
-      ? `<div class="lock-overlay">
-           <span class="lock-badge">${iconSvg("lock")} Verify to view</span>
-         </div>`
+    const lockHtml = isFound && imgSrc
+      ? `<div class="lock-overlay"><span class="lock-badge">${iconSvg("lock")} Verify to view</span></div>`
       : "";
 
     return `
-      <article class="case-card">
+      <article class="case-card case-card-${kind}">
         <div class="case-card-strip">
-          <span class="case-id">${formatCaseId(item.id)}</span>
-          <div class="badge-group">
-            <span class="badge badge-${escapeHtml(item.type)}">${item.type === "found" ? "Found" : "Lost"}</span>
-            <span class="badge badge-status-${escapeHtml(item.status)}">${escapeHtml(statusLabel(item.status))}</span>
-          </div>
+          <span class="tag-hole" aria-hidden="true"></span>
+          <span class="case-id">${caseId}</span>
+          <span class="stamp stamp-${kind}">${isFound ? "Found" : "Lost"}</span>
         </div>
-        <a href="#/items/${item.id}" class="case-media ${isFound && imgSrc ? "is-blurred" : ""}" aria-label="Open case ${formatCaseId(item.id)}: ${safeTitle}">
+        <a href="#/items/${item.id}" class="case-media ${isFound && imgSrc ? "is-blurred" : ""}" aria-label="Open ${caseId}: ${safeTitle}">
           ${mediaHtml}
           ${lockHtml}
         </a>
         <div class="case-body">
           <div class="badge-group">
             <span class="badge badge-category">${escapeHtml(categoryLabel(item.category))}</span>
+            <span class="badge badge-status-${escapeHtml(item.status)}">${escapeHtml(statusLabel(item.status))}</span>
           </div>
-          <h3 class="case-title">
-            <a href="#/items/${item.id}" style="text-decoration:none">${safeTitle}</a>
-          </h3>
+          <h3 class="case-title"><a href="#/items/${item.id}">${safeTitle}</a></h3>
           <p class="case-desc">${escapeHtml(item.description)}</p>
           <div class="case-meta">
             <span>${iconSvg("pin")} ${escapeHtml(item.location_name)}</span>
@@ -188,18 +202,14 @@
     `;
   }
 
+  /** Match card: total-score ring plus a labelled 4-segment factor breakdown. */
   function StackedScoreBar(match, currentItemId = null) {
     const imgPct = pct(match.image_score);
     const txtPct = pct(match.text_score);
     const locPct = pct(match.location_score);
     const timePct = pct(match.time_score);
     const totalPct = pct(match.total_score);
-
-    // Weighted contribution widths summing to totalPct
-    const wImg = Math.round(imgPct * 0.35 * 10) / 10;
-    const wTxt = Math.round(txtPct * 0.30 * 10) / 10;
-    const wLoc = Math.round(locPct * 0.20 * 10) / 10;
-    const wTime = Math.round(timePct * 0.15 * 10) / 10;
+    const isStrong = totalPct >= 65;
 
     let otherItem = null;
     if (currentItemId && match.lost_item && match.found_item) {
@@ -216,35 +226,46 @@
 
     const canClaim = otherItem && otherItem.type === "found" && otherItem.status !== "returned";
 
+    const segments = [
+      ["image", "Image", imgPct, 35],
+      ["text", "Text", txtPct, 30],
+      ["location", "Location", locPct, 20],
+      ["time", "Time", timePct, 15]
+    ];
+
     return `
       <div class="match-card">
         <div class="match-header">
-          <div>
-            <span class="case-id">${formatCaseId(otherId)}</span>
-            ${otherItem ? `<strong style="margin-left:0.45rem">${escapeHtml(otherItem.title)}</strong>` : ""}
-            ${otherItem ? `<div class="form-hint">${escapeHtml(otherItem.type.toUpperCase())} &middot; ${escapeHtml(otherItem.location_name)} &middot; ${escapeHtml(formatDateTime(otherItem.occurred_at))}</div>` : ""}
+          <div class="score-ring ${isStrong ? "is-strong" : ""}" style="--p:${totalPct}" role="img" aria-label="Total match score ${totalPct} percent">
+            <span class="score-ring-value" aria-hidden="true">${totalPct}<small>%</small></span>
           </div>
-          <span class="match-total-pill" aria-label="Total match score ${totalPct} percent">${totalPct}% Match</span>
+          <div class="match-info">
+            <div class="match-kicker">
+              <span class="case-id">${formatCaseId(otherId)}</span>
+              <span class="match-strength ${isStrong ? "is-strong" : ""}">${isStrong ? "Strong match" : "Possible match"}</span>
+            </div>
+            ${otherItem ? `<span class="match-title">${escapeHtml(otherItem.title)}</span>` : ""}
+            ${otherItem ? `<span class="match-meta">${otherItem.type === "found" ? "Found" : "Lost"} &middot; ${escapeHtml(otherItem.location_name)} &middot; ${escapeHtml(formatDateTime(otherItem.occurred_at))}</span>` : ""}
+          </div>
         </div>
 
         <div class="score-bar-track" role="img" aria-label="Score breakdown: Image ${imgPct}%, Text ${txtPct}%, Location ${locPct}%, Time ${timePct}%">
-          <div class="score-seg seg-image" style="width:${wImg}%" title="Image similarity contribution (${imgPct}%)"></div>
-          <div class="score-seg seg-text" style="width:${wTxt}%" title="Text similarity contribution (${txtPct}%)"></div>
-          <div class="score-seg seg-location" style="width:${wLoc}%" title="Location proximity contribution (${locPct}%)"></div>
-          <div class="score-seg seg-time" style="width:${wTime}%" title="Timestamp proximity contribution (${timePct}%)"></div>
-        </div>
-
-        <div class="score-legend">
-          <span class="legend-item"><span class="legend-dot seg-image"></span> Image (35%): <span class="legend-pct">${imgPct}%</span></span>
-          <span class="legend-item"><span class="legend-dot seg-text"></span> Text (30%): <span class="legend-pct">${txtPct}%</span></span>
-          <span class="legend-item"><span class="legend-dot seg-location"></span> Location (20%): <span class="legend-pct">${locPct}%</span></span>
-          <span class="legend-item"><span class="legend-dot seg-time"></span> Time (15%): <span class="legend-pct">${timePct}%</span></span>
+          ${segments
+            .map(
+              ([key, label, value, weight]) => `
+            <div class="score-seg seg-${key}" title="${label} similarity ${value}% (weight ${weight}%)">
+              <div class="seg-head"><span class="seg-label">${label}</span><span class="seg-pct">${value}%</span></div>
+              <div class="seg-track"><span class="seg-fill" style="width:${value}%"></span></div>
+              <span class="seg-weight">weight ${weight}%</span>
+            </div>`
+            )
+            .join("")}
         </div>
 
         ${match.explanation ? `<p class="match-explanation">${escapeHtml(match.explanation)}</p>` : ""}
 
-        <div style="display:flex;flex-wrap:wrap;gap:0.6rem;margin-top:0.85rem">
-          <a href="#/items/${otherId}" class="btn btn-outline btn-sm">Inspect Case</a>
+        <div class="match-actions">
+          <a href="#/items/${otherId}" class="btn btn-outline btn-sm">Inspect case</a>
           ${canClaim ? `<a href="#/claim/${otherId}" class="btn btn-amber btn-sm">This is mine — claim it</a>` : ""}
         </div>
       </div>
@@ -255,7 +276,7 @@
     if (!detail || typeof detail !== "object") return "";
     const entries = Object.entries(detail).filter(([, v]) => v !== null && v !== undefined && v !== "");
     if (!entries.length) return "";
-    return `<div class="attr-chips" style="margin-top:0.45rem">${entries
+    return `<div class="attr-chips">${entries
       .slice(0, 6)
       .map(([k, v]) => {
         const displayVal = Array.isArray(v)
@@ -268,26 +289,29 @@
       .join("")}</div>`;
   }
 
+  /** One case-log entry: monospace clock, agent node on the timeline, action and details. */
   function AgentEventRow(ev, isNew = false) {
     const agent = ev.agent || "Orchestrator";
     const refs = [];
     if (ev.item_id) refs.push(`<a href="#/items/${ev.item_id}" class="case-id">${formatCaseId(ev.item_id)}</a>`);
     if (ev.claim_id) refs.push(`<span class="case-id">CLAIM-${ev.claim_id}</span>`);
+    const hasDuration = ev.duration_ms !== null && ev.duration_ms !== undefined;
 
     return `
       <div class="event-row ${isNew ? "is-new" : ""}" data-event-id="${ev.id}">
-        <div class="agent-icon agent-${escapeHtml(agent)}" aria-hidden="true">${iconSvg(agent)}</div>
-        <div>
+        <div class="event-time">
+          <time datetime="${escapeHtml(ev.created_at || "")}">${escapeHtml(formatClock(ev.created_at))}</time>
+          <span class="event-rel">${escapeHtml(formatRelativeTime(ev.created_at) || formatDateTime(ev.created_at))}</span>
+        </div>
+        <div class="event-node agent-icon agent-${escapeHtml(agent)}" aria-hidden="true">${iconSvg(agent)}</div>
+        <div class="event-body">
           <div class="event-title-line">
             <span class="event-agent-name">${escapeHtml(agent)}</span>
             <span class="event-action">${escapeHtml(ev.action)}</span>
             ${refs.join(" ")}
+            ${hasDuration ? `<span class="duration-pill" aria-label="Duration ${ev.duration_ms} milliseconds">${ev.duration_ms} ms</span>` : ""}
           </div>
           <div class="event-detail">${formatEventDetail(ev.detail)}</div>
-        </div>
-        <div class="event-meta">
-          <div>${escapeHtml(formatRelativeTime(ev.created_at) || formatDateTime(ev.created_at))}</div>
-          ${ev.duration_ms !== null && ev.duration_ms !== undefined ? `<span class="duration-pill">${ev.duration_ms} ms</span>` : ""}
         </div>
       </div>
     `;
@@ -295,24 +319,22 @@
 
   function PipelineStepper(steps) {
     return `
-      <div class="pipeline" aria-label="Autonomous agent workflow progress">
+      <ol class="pipeline" aria-label="Autonomous agent workflow progress">
         ${steps
           .map(
             (s) => `
-          <div class="pipeline-step ${s.state === "active" ? "is-active" : s.state === "done" ? "is-done" : ""}">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.45rem">
-              <div style="display:flex;align-items:center;gap:0.5rem">
-                <span class="agent-icon agent-${escapeHtml(s.agent)}" style="width:30px;height:30px">${iconSvg(s.agent)}</span>
-                <strong>${escapeHtml(s.title)}</strong>
-              </div>
+          <li class="pipeline-step ${s.state === "active" ? "is-active" : s.state === "done" ? "is-done" : ""}">
+            <div class="pipeline-step-head">
+              <span class="agent-icon is-sm agent-${escapeHtml(s.agent)}" aria-hidden="true">${iconSvg(s.agent)}</span>
+              <strong>${escapeHtml(s.title)}</strong>
               <span class="pipeline-status">${escapeHtml(s.stateLabel || s.state)}</span>
             </div>
-            <p class="form-hint" style="margin:0">${escapeHtml(s.summary || "")}</p>
-            ${s.durationMs !== null && s.durationMs !== undefined ? `<span class="duration-pill" style="margin-top:0.5rem">${s.durationMs} ms</span>` : ""}
-          </div>`
+            <p class="pipeline-summary">${escapeHtml(s.summary || "")}</p>
+            ${s.durationMs !== null && s.durationMs !== undefined ? `<span class="duration-pill">${s.durationMs} ms</span>` : ""}
+          </li>`
           )
           .join("")}
-      </div>
+      </ol>
     `;
   }
 
@@ -320,9 +342,10 @@
     return `<div class="cards-grid" role="status" aria-label="Loading items"><span class="sr-only">Loading items...</span>${Array.from({ length: count })
       .map(
         () => `
-        <div class="card" style="overflow:hidden" aria-hidden="true">
-          <div class="skeleton" style="height:175px;border-radius:0"></div>
-          <div style="padding:1rem;display:grid;gap:0.65rem">
+        <div class="card skeleton-card" aria-hidden="true">
+          <div class="skeleton skeleton-media"></div>
+          <div class="skeleton skeleton-img"></div>
+          <div class="skeleton-lines">
             <div class="skeleton" style="height:18px;width:72%"></div>
             <div class="skeleton" style="height:14px;width:94%"></div>
             <div class="skeleton" style="height:14px;width:55%"></div>
@@ -336,26 +359,40 @@
     return `<div class="timeline-list" role="status" aria-label="Loading activity"><span class="sr-only">Loading activity...</span>${Array.from({ length: count })
       .map(
         () => `
-        <div class="card card-pad" style="display:grid;gap:0.5rem" aria-hidden="true">
-          <div class="skeleton" style="height:16px;width:45%"></div>
-          <div class="skeleton" style="height:14px;width:85%"></div>
+        <div class="skeleton-row" aria-hidden="true">
+          <div class="skeleton" style="height:36px;width:36px;border-radius:10px"></div>
+          <div class="skeleton-stack">
+            <div class="skeleton" style="height:16px;width:45%"></div>
+            <div class="skeleton" style="height:14px;width:85%"></div>
+          </div>
         </div>`
       )
       .join("")}</div>`;
   }
 
+  const EMPTY_ILLUSTRATION = `
+    <svg class="empty-illustration" viewBox="0 0 120 96" fill="none" aria-hidden="true">
+      <rect x="14" y="22" width="72" height="56" rx="4" fill="#E9E3D6" stroke="#B9AE99" stroke-width="1.5"/>
+      <path d="M14 30a4 4 0 0 1 4-4h20l6 6h38a4 4 0 0 1 4 4" stroke="#B9AE99" stroke-width="1.5"/>
+      <rect x="26" y="46" width="34" height="3" rx="1.5" fill="#B9AE99"/>
+      <rect x="26" y="55" width="22" height="3" rx="1.5" fill="#D9D1C1"/>
+      <circle cx="82" cy="54" r="14" fill="#FBF9F4" stroke="#161512" stroke-width="2"/>
+      <path d="m92 64 12 12" stroke="#161512" stroke-width="3" stroke-linecap="round"/>
+      <path d="M76 50a7 7 0 0 1 7-3.5" stroke="#D9481F" stroke-width="2" stroke-linecap="round"/>
+    </svg>`;
+
   function EmptyState({ title, body, actionHref = "", actionLabel = "", actionId = "", headingTag = "h2" }) {
     const tag = headingTag === "h3" ? "h3" : "h2";
     const actionHtml = actionHref
-      ? `<a href="${escapeHtml(actionHref)}" class="btn btn-amber" style="margin-top:1rem">${escapeHtml(actionLabel)}</a>`
+      ? `<a href="${escapeHtml(actionHref)}" class="btn btn-amber">${escapeHtml(actionLabel)}</a>`
       : actionId
-      ? `<button type="button" id="${escapeHtml(actionId)}" class="btn btn-outline" style="margin-top:1rem">${escapeHtml(actionLabel)}</button>`
+      ? `<button type="button" id="${escapeHtml(actionId)}" class="btn btn-outline">${escapeHtml(actionLabel)}</button>`
       : "";
     return `
       <div class="empty-state">
-        <div>${iconSvg("search")}</div>
+        ${EMPTY_ILLUSTRATION}
         <${tag}>${escapeHtml(title)}</${tag}>
-        <p style="margin:0 auto;max-width:48ch">${escapeHtml(body)}</p>
+        <p>${escapeHtml(body)}</p>
         ${actionHtml}
       </div>
     `;
@@ -426,14 +463,14 @@
       if (!root) return;
       const previousFocus = document.activeElement;
       const bgLandmarks = Array.from(
-        document.querySelectorAll("header.site-header, main.main-content, footer.site-footer")
+        document.querySelectorAll("header.site-header, main.main-content, footer.site-footer, nav.bottom-nav")
       );
       bgLandmarks.forEach((el) => el.setAttribute("aria-hidden", "true"));
 
       root.innerHTML = `
         <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem">
-            <h2 id="modal-heading" style="margin:0;font-size:1.2rem">${escapeHtml(title)}</h2>
+          <div class="modal-head">
+            <h2 id="modal-heading">${escapeHtml(title)}</h2>
             <button type="button" id="modal-close-btn" class="btn btn-outline btn-sm" aria-label="Close modal">Close</button>
           </div>
           <div id="modal-body">${bodyHtml}</div>
@@ -511,6 +548,7 @@
     formatCaseId,
     formatDateTime,
     formatRelativeTime,
+    formatClock,
     toPublicImageSrc,
     pct,
     iconSvg,

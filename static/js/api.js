@@ -1,5 +1,5 @@
 /**
- * API client for Lost & Found Detective.
+ * API client for Backtrack.
  * Maps 1:1 to docs/CONTRACT.md endpoints and delegates to MockAPI when ?mock=1.
  */
 (function (global) {

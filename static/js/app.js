@@ -1,5 +1,5 @@
 /**
- * Lost & Found Detective — Hash Router & 8 Interactive Views
+ * Backtrack — Hash Router & 8 Interactive Views
  */
 (function (global) {
   "use strict";
@@ -82,7 +82,7 @@
   }
 
   function updateActiveNav(path) {
-    const links = document.querySelectorAll(".primary-nav .nav-link");
+    const links = document.querySelectorAll(".primary-nav .nav-link, .bottom-nav .nav-link");
     links.forEach((link) => {
       const route = link.getAttribute("data-route");
       const match =
@@ -90,6 +90,11 @@
           ? path === "/"
           : path === route || path.startsWith(route + "/");
       link.classList.toggle("active", match);
+      if (match) {
+        link.setAttribute("aria-current", "page");
+      } else {
+        link.removeAttribute("aria-current");
+      }
     });
   }
 
@@ -123,25 +128,25 @@
       <section class="hero">
         <div class="container hero-grid">
           <div>
-            <span class="eyebrow eyebrow-dark">S-VYASA / NIAT Campus AI Bureau</span>
-            <h1 class="hero-title">Lost something on campus? Our AI detectives are on it.</h1>
+            <span class="eyebrow">Lost &amp; found for S-VYASA / NIAT</span>
+            <h1 class="hero-title">Lost something on campus? <em>Let’s backtrack.</em></h1>
             <p class="hero-desc">
-              Submit a lost or found report in seconds. Autonomous agents inspect photos, match spatio-temporal clues across 12 campus spots, verify ownership privately, and issue a secure QR handoff pass.
+              Tell us what went missing, or what you picked up. Our agents compare photos, descriptions, places and times, then ask the owner a few private questions before anything is handed over.
             </p>
             <div class="hero-ctas">
-              <a href="#/report/lost" class="btn btn-amber btn-lg">I lost something</a>
-              <a href="#/report/found" class="btn btn-hero-outline btn-lg">I found something</a>
+              <a href="#/report/lost" class="hero-cta hero-cta-lost">I lost something <span class="hero-cta-arrow" aria-hidden="true">&rarr;</span></a>
+              <a href="#/report/found" class="hero-cta hero-cta-found">I found something <span class="hero-cta-arrow" aria-hidden="true">&rarr;</span></a>
             </div>
           </div>
-          <aside class="hero-dossier" aria-label="How the AI agent workflow works">
+          <aside class="hero-dossier" aria-label="How Backtrack works">
             <div class="dossier-head">
-              <span>AUTONOMOUS RECOVERY PROTOCOL</span>
-              <span>LIVE PIPELINE</span>
+              <span>How it works</span>
+              <span class="dossier-live"><span class="live-dot" aria-hidden="true"></span>Agents online</span>
             </div>
             <ol class="dossier-steps">
-              <li><span class="step-num">01</span><span><strong>IntakeAgent</strong> extracts safe public clues &amp; hides sensitive details on found items behind a blur lock.</span></li>
-              <li><span class="step-num">02</span><span><strong>MatcherAgent</strong> scores visual, text, campus proximity &amp; time window matches automatically.</span></li>
-              <li><span class="step-num">03</span><span><strong>VerifierAgent</strong> asks 3 ownership questions before revealing the raw photo &amp; Security Desk QR pass.</span></li>
+              <li><span class="step-num">01</span><span><strong>Intake</strong> reads your report and hides identifying details on found items behind a blurred photo.</span></li>
+              <li><span class="step-num">02</span><span><strong>Matcher</strong> scores every candidate on image, text, location and time.</span></li>
+              <li><span class="step-num">03</span><span><strong>Verifier</strong> asks three ownership questions, then issues a QR pass for the Security Desk.</span></li>
             </ol>
           </aside>
         </div>
@@ -151,16 +156,16 @@
         <section id="home-stats" class="stats-grid" aria-label="Platform statistics">
           ${Array.from({ length: 6 })
             .map(
-              () => `<div class="stat-card"><div class="skeleton" style="height:12px;width:65%"></div><div class="skeleton" style="height:26px;width:45%;margin-top:0.5rem"></div></div>`
+              () => `<div class="stat-card" aria-hidden="true"><div class="skeleton" style="height:12px;width:65%"></div><div class="skeleton" style="height:30px;width:45%;margin-top:auto"></div></div>`
             )
             .join("")}
         </section>
 
-        <section class="page-section" style="padding-top:0.5rem">
-          <div class="page-header" style="margin-bottom:1rem">
+        <section class="page-section">
+          <div class="section-head">
             <div>
-              <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Live Telemetry (3s poll)</span>
-              <h2 class="page-title" style="font-size:1.45rem">Agents at work</h2>
+              <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Live case log &middot; refreshes every 3s</span>
+              <h2 class="page-title" style="font-size:1.6rem">Agents at work</h2>
             </div>
             <a href="#/activity" class="btn btn-outline btn-sm">Open full activity log</a>
           </div>
@@ -180,14 +185,23 @@
       try {
         const s = await API.getStats();
         if (!statsEl) return;
-        statsEl.innerHTML = `
-          <div class="stat-card"><div class="stat-label">Lost Open</div><div class="stat-value">${s.lost_open}</div></div>
-          <div class="stat-card"><div class="stat-label">Found Open</div><div class="stat-value">${s.found_open}</div></div>
-          <div class="stat-card"><div class="stat-label">AI Matches</div><div class="stat-value accent">${s.matches}</div></div>
-          <div class="stat-card"><div class="stat-label">Returned</div><div class="stat-value">${s.returned}</div></div>
-          <div class="stat-card"><div class="stat-label">Avg Match Score</div><div class="stat-value accent">${pct(s.avg_match_score)}%</div></div>
-          <div class="stat-card"><div class="stat-label">Recovery Rate</div><div class="stat-value">${pct(s.recovery_rate)}%</div></div>
-        `;
+        const tiles = [
+          ["stat-lost", "Lost open", s.lost_open, "", "search"],
+          ["stat-found", "Found open", s.found_open, "", "tag"],
+          ["stat-matches", "AI matches", s.matches, "", "sparkle"],
+          ["stat-returned", "Returned", s.returned, "", "returned"],
+          ["stat-score", "Avg match", pct(s.avg_match_score), "%", "percent"],
+          ["stat-rate", "Recovery rate", pct(s.recovery_rate), "%", "HandoffAgent"]
+        ];
+        statsEl.innerHTML = tiles
+          .map(
+            ([cls, label, value, unit, icon]) => `
+          <div class="stat-card ${cls}">
+            <div class="stat-top"><span class="stat-label">${label}</span>${iconSvg(icon)}</div>
+            <div class="stat-value">${escapeHtml(value)}${unit ? `<small>${unit}</small>` : ""}</div>
+          </div>`
+          )
+          .join("");
       } catch (err) {
         Toast.show(err.message, "error");
       } finally {
@@ -276,20 +290,24 @@
           <div class="page-header">
             <div>
               <span class="eyebrow">${isFound ? "Found Evidence Intake" : "Missing Property Report"}</span>
-              <h1 class="page-title">${isFound ? "Report a Found Item" : "Report a Lost Item"}</h1>
+              <h1 class="page-title">${isFound ? "Report a found item" : "Report a lost item"}</h1>
               <p class="page-lead">
                 ${
                   isFound
                     ? "Upload a photo and mention any stickers, engravings, or unique marks. IntakeAgent will automatically blur the public photo and lock secret details for owner verification."
-                    : "Share where and when you last saw your item. Our AI detectives will immediately scan campus found logs and notify you on strong matches."
+                    : "Share where and when you last saw your item. Our agents will scan campus found reports right away and notify you of strong matches."
                 }
               </p>
             </div>
-            <a href="#/browse" class="btn btn-outline btn-sm">Browse Case Files</a>
+            <a href="#/browse" class="btn btn-outline btn-sm">Browse case files</a>
           </div>
 
           <div id="report-workspace">
             <form id="report-form" class="card card-pad" novalidate>
+              <div class="report-type-tag">
+                <span class="stamp stamp-${isFound ? "found" : "lost"}" style="margin-left:0">${isFound ? "Found" : "Lost"}</span>
+                <span class="form-hint">Fields marked * are required</span>
+              </div>
               <div class="form-grid">
                 <div class="form-field full">
                   <label class="form-label" for="item-title">Item Title *</label>
@@ -341,18 +359,19 @@
                   <label class="form-label" for="item-image">Photo (${isFound ? "Recommended — blurred publicly" : "Optional"})</label>
                   <input id="item-image" name="image" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" tabindex="-1" />
                   <div id="dropzone" class="dropzone">
-                    <strong style="display:block;color:var(--navy-900);margin-bottom:0.35rem">Drag &amp; drop an image here</strong>
+                    <span class="dropzone-icon" aria-hidden="true">${iconSvg("upload")}</span>
+                    <strong>Drag &amp; drop a photo here</strong>
                     <button type="button" id="dropzone-browse-btn" class="btn btn-outline btn-sm">Choose photo</button>
-                    <span class="form-hint" style="display:block;margin-top:0.35rem">JPEG, PNG, or WEBP up to 8 MB</span>
+                    <span class="form-hint">JPEG, PNG or WEBP up to 8 MB</span>
                   </div>
                   <div id="image-preview-wrap" class="preview-box" hidden>
                     <img id="image-preview-img" src="" alt="Selected item preview" />
-                    <button type="button" id="image-clear-btn" class="btn btn-outline btn-sm" aria-label="Remove selected photo" style="position:absolute;top:0.5rem;right:0.5rem;background:rgba(255,255,255,0.94)">Remove</button>
+                    <button type="button" id="image-clear-btn" class="btn btn-outline btn-sm" aria-label="Remove selected photo">Remove</button>
                   </div>
                 </div>
               </div>
 
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;margin-top:1.35rem;padding-top:1rem;border-top:1px solid var(--border)">
+              <div class="form-actions">
                 <span class="form-hint">Submitting runs IntakeAgent &rarr; MatcherAgent &rarr; NotifierAgent.</span>
                 <button type="submit" id="report-submit-btn" class="btn btn-amber btn-lg">
                   Submit ${isFound ? "Found" : "Lost"} Report
@@ -480,8 +499,8 @@
       ];
       workspace.innerHTML = `
         <div class="card card-pad" id="pipeline-card" aria-busy="true">
-          <span class="eyebrow">Autonomous Pipeline Active</span>
-          <h2 id="pipeline-heading" style="margin:0.4rem 0 0.25rem">Processing your ${escapeHtml(type)} report...</h2>
+          <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Autonomous pipeline active</span>
+          <h2 id="pipeline-heading" style="margin:var(--s-2) 0 var(--s-1)">Processing your ${escapeHtml(type)} report...</h2>
           <p class="form-hint" style="margin:0">Tracking live events emitted by backend agents.</p>
           <div id="pipeline-mount">${PipelineStepper(steps)}</div>
           <div id="pipeline-results"></div>
@@ -536,18 +555,18 @@
 
         const resultsMount = document.getElementById("pipeline-results");
         resultsMount.innerHTML = `
-          <div style="margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border)">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1rem">
-              <h3 style="margin:0">Case Logged: ${formatCaseId(item.id)}</h3>
-              <div style="display:flex;flex-wrap:wrap;gap:0.5rem">
-                <a href="#/items/${item.id}" class="btn btn-navy btn-sm">Open Case File</a>
-                <a href="#/activity?item_id=${item.id}" class="btn btn-outline btn-sm">Inspect Agent Events</a>
+          <div class="divider-top">
+            <div class="section-head">
+              <h3 class="section-title">Case logged: <span class="mono">${formatCaseId(item.id)}</span></h3>
+              <div class="btn-row">
+                <a href="#/items/${item.id}" class="btn btn-navy btn-sm">Open case file</a>
+                <a href="#/activity?item_id=${item.id}" class="btn btn-outline btn-sm">Inspect agent events</a>
               </div>
             </div>
             <div class="two-col">
               <div>${ItemCard(item)}</div>
-              <div style="display:grid;gap:0.85rem">
-                <h3 style="margin:0;font-size:1.05rem">Detected Matches (${matches.length})</h3>
+              <div class="stack-sm">
+                <h3 class="section-title" style="margin:0">Detected matches (${matches.length})</h3>
                 ${
                   matches.length
                     ? matches.map((m) => StackedScoreBar(m, item.id)).join("")
@@ -585,12 +604,12 @@
           <div class="page-header">
             <div>
               <span class="eyebrow">Public Case Archive</span>
-              <h1 class="page-title">Browse Lost &amp; Found Cases</h1>
+              <h1 class="page-title">Browse lost &amp; found cases</h1>
               <p class="page-lead">Found item photos remain blurred with private details locked until ownership is verified.</p>
             </div>
-            <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
-              <a href="#/report/lost" class="btn btn-amber btn-sm">+ Lost Report</a>
-              <a href="#/report/found" class="btn btn-navy btn-sm">+ Found Report</a>
+            <div class="header-actions">
+              <a href="#/report/lost" class="btn btn-amber btn-sm">+ Lost report</a>
+              <a href="#/report/found" class="btn btn-navy btn-sm">+ Found report</a>
             </div>
           </div>
 
@@ -742,49 +761,54 @@
             <h1 class="page-title">${escapeHtml(item.title)}</h1>
             <p class="page-lead">Reported by ${escapeHtml(item.reporter_name)} &middot; ${escapeHtml(item.location_name)} &middot; ${escapeHtml(formatDateTime(item.occurred_at))}</p>
           </div>
-          <div style="display:flex;gap:0.6rem;flex-wrap:wrap">
-            <a href="#/browse" class="btn btn-outline btn-sm">&larr; Back to Cases</a>
-            ${canClaim ? `<a href="#/claim/${item.id}" class="btn btn-amber">This is mine — claim it</a>` : ""}
+          <div class="header-actions">
+            <a href="#/browse" class="btn btn-outline btn-sm">&larr; Back to cases</a>
+            ${canClaim ? `<a href="#/claim/${item.id}" class="btn btn-amber btn-sm">This is mine — claim it</a>` : ""}
           </div>
         </div>
 
-        <div class="two-col">
-          <div class="card" style="overflow:hidden">
-            <div class="case-media ${isFound && imgSrc ? "is-blurred" : ""}" style="aspect-ratio:16/10">
+        <div class="detail-grid">
+          <div class="case-card evidence-card">
+            <div class="case-card-strip">
+              <span class="tag-hole" aria-hidden="true"></span>
+              <span class="case-id">${formatCaseId(item.id)}</span>
+              <span class="stamp stamp-${isFound ? "found" : "lost"}">${isFound ? "Found" : "Lost"}</span>
+            </div>
+            <div class="case-media ${isFound && imgSrc ? "is-blurred" : ""}">
               ${
                 imgSrc
                   ? `<img src="${escapeHtml(imgSrc)}" alt="${isFound ? `Blurred preview of found item: ${escapeHtml(item.title)}` : escapeHtml(item.title)}" />`
-                  : `<div class="case-media-empty"><span>No photo uploaded</span></div>`
+                  : `<div class="case-media-empty">${iconSvg("camera")}<span>No photo uploaded</span></div>`
               }
               ${
-                isFound
+                isFound && imgSrc
                   ? `<div class="lock-overlay"><span class="lock-badge">${iconSvg("lock")} Verify to view unblurred photo</span></div>`
                   : ""
               }
             </div>
-            <div class="card-pad" style="display:grid;gap:1rem">
+            <div class="card-pad stack">
               <div class="badge-group">
                 <span class="badge badge-${escapeHtml(item.type)}">${isFound ? "Found" : "Lost"}</span>
                 <span class="badge badge-status-${escapeHtml(item.status)}">${escapeHtml(statusLabel(item.status))}</span>
                 <span class="badge badge-category">${escapeHtml(categoryLabel(item.category))}</span>
               </div>
 
-              <div>
-                <h2 style="margin:0 0 0.35rem;font-size:1rem">Case Summary</h2>
-                <p style="margin:0;color:var(--text-secondary)">${escapeHtml(item.description)}</p>
+              <div class="evidence-section">
+                <h2>Case summary</h2>
+                <p class="evidence-desc">${escapeHtml(item.description)}</p>
               </div>
 
               ${
                 item.visual_caption
-                  ? `<div>
-                      <h3 style="margin:0 0 0.3rem;font-size:0.9rem;color:var(--text-muted)">AI Visual Observation</h3>
-                      <p style="margin:0;font-size:0.9rem">${escapeHtml(item.visual_caption)}</p>
+                  ? `<div class="evidence-section">
+                      <h3>AI visual observation</h3>
+                      <p style="font-size:0.9rem">${escapeHtml(item.visual_caption)}</p>
                     </div>`
                   : ""
               }
 
-              <div>
-                <h3 style="margin:0 0 0.45rem;font-size:0.9rem;color:var(--text-muted)">Public Attributes</h3>
+              <div class="evidence-section">
+                <h3>Public attributes</h3>
                 ${
                   attrsEntries.length
                     ? `<div class="attr-chips">${attrsEntries
@@ -799,8 +823,8 @@
 
               ${
                 hasCoords
-                  ? `<div>
-                      <h3 style="margin:0 0 0.45rem;font-size:0.9rem;color:var(--text-muted)">Campus Location Map (${escapeHtml(item.location_name)})</h3>
+                  ? `<div class="evidence-section">
+                      <h3>Campus location &middot; ${escapeHtml(item.location_name)}</h3>
                       <iframe
                         class="map-embed"
                         src="https://www.google.com/maps?q=${mapLat},${mapLng}&output=embed"
@@ -814,19 +838,19 @@
 
               ${
                 canClaim
-                  ? `<div style="padding-top:0.5rem;border-top:1px solid var(--border)">
-                      <a href="#/claim/${item.id}" class="btn btn-amber btn-lg" style="width:100%">This is mine — claim it</a>
-                      <p class="form-hint" style="margin:0.45rem 0 0;text-align:center">Answer 3 quick ownership questions to unlock the photo &amp; Security Desk QR pass.</p>
+                  ? `<div class="claim-callout">
+                      <a href="#/claim/${item.id}" class="btn btn-amber btn-lg btn-block">This is mine — claim it</a>
+                      <p>Answer 3 quick ownership questions to unlock the photo &amp; Security Desk QR pass.</p>
                     </div>`
                   : ""
               }
             </div>
           </div>
 
-          <div style="display:grid;gap:1.25rem">
+          <div class="detail-side">
             <section>
-              <h2 style="margin:0 0 0.75rem;font-size:1.2rem">AI Match Analysis (${matches.length})</h2>
-              <div style="display:grid;gap:0.85rem">
+              <h2 class="section-title">AI match analysis (${matches.length})</h2>
+              <div class="stack-sm">
                 ${
                   matches.length
                     ? matches.map((m) => StackedScoreBar(m, item.id)).join("")
@@ -840,17 +864,15 @@
             </section>
 
             <section>
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem">
-                <h2 style="margin:0;font-size:1.2rem">Case Agent Trail (${events.length})</h2>
-                <a href="#/activity?item_id=${item.id}" class="btn btn-outline btn-sm">Filter in Activity</a>
+              <div class="section-head">
+                <h2 class="section-title">Case agent trail (${events.length})</h2>
+                <a href="#/activity?item_id=${item.id}" class="btn btn-outline btn-sm">Filter in activity</a>
               </div>
-              <div class="timeline-list">
-                ${
-                  events.length
-                    ? events.map((ev) => AgentEventRow(ev, false)).join("")
-                    : `<p class="form-hint">No agent events logged for this item yet.</p>`
-                }
-              </div>
+              ${
+                events.length
+                  ? `<div class="timeline-list">${events.map((ev) => AgentEventRow(ev, false)).join("")}</div>`
+                  : `<p class="form-hint">No agent events logged for this item yet.</p>`
+              }
             </section>
           </div>
         </div>
@@ -883,19 +905,40 @@
               <h1 class="page-title">Claim ${formatCaseId(foundItemId)}</h1>
               <p class="page-lead">VerifierAgent generates 3 private questions based on hidden details. Score &ge; 70% to unlock the unblurred photo and QR handoff pass.</p>
             </div>
-            <a href="#/items/${foundItemId}" class="btn btn-outline btn-sm">&larr; Back to Case</a>
+            <a href="#/items/${foundItemId}" class="btn btn-outline btn-sm">&larr; Back to case</a>
           </div>
+          <ol id="claim-steps" class="stepper" aria-label="Claim progress"></ol>
           <div id="claim-stage">${SkeletonRows(3)}</div>
         </div>
       </section>
     `);
 
     const stage = document.getElementById("claim-stage");
+    const stepsEl = document.getElementById("claim-steps");
+
+    /** Render the Questions → Verification → Handoff indicator; `failedAt` marks a locked step. */
+    function setClaimStep(current, failedAt = 0) {
+      const labels = ["Questions", "Verification", "Handoff"];
+      stepsEl.innerHTML = labels
+        .map((label, idx) => {
+          const n = idx + 1;
+          const state = n === failedAt ? "failed" : n < current || (current === 4 && n <= 3) ? "done" : n === current ? "current" : "todo";
+          const stateText = { failed: "Locked", done: "Done", current: "In progress", todo: "Next" }[state];
+          return `<li class="is-${state}" ${state === "current" ? 'aria-current="step"' : ""}>
+            <span class="step-dot" aria-hidden="true">${state === "done" ? iconSvg("check") : n}</span>
+            <span>${label}</span>
+            <span class="step-state">${stateText}</span>
+          </li>`;
+        })
+        .join("");
+    }
+    setClaimStep(1);
     setBusy(stage, true);
     let foundItem = null;
     try {
       foundItem = await API.getItem(foundItemId);
     } catch (err) {
+      stepsEl.hidden = true;
       stage.innerHTML = EmptyState({ title: "Found item not found", body: err.message, actionHref: "#/browse", actionLabel: "Browse Cases", headingTag: "h2" });
       setBusy(stage, false);
       return;
@@ -903,6 +946,7 @@
     setBusy(stage, false);
 
     if (foundItem.type !== "found") {
+      stepsEl.hidden = true;
       stage.innerHTML = EmptyState({
         title: "Claims apply to found items only",
         body: "This record is a lost report. Browse found items to file an ownership claim.",
@@ -913,6 +957,7 @@
     }
 
     if (foundItem.status === "returned") {
+      stepsEl.hidden = true;
       stage.innerHTML = EmptyState({
         title: "Item already returned",
         body: "This item has already been redeemed at the Security Desk.",
@@ -924,10 +969,11 @@
 
     // Step 1: Identify claimant
     stage.innerHTML = `
-      <form id="claim-start-form" class="card card-pad" style="display:grid;gap:1rem" novalidate>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-bottom:0.85rem;border-bottom:1px solid var(--border)">
+      <form id="claim-start-form" class="card card-pad stack" novalidate>
+        <div class="form-intro">
           <div>
-            <strong>Target Found Item:</strong> ${escapeHtml(foundItem.title)}
+            <span class="eyebrow">Target found item</span>
+            <div><strong>${escapeHtml(foundItem.title)}</strong></div>
             <div class="form-hint">${escapeHtml(foundItem.location_name)} &middot; ${escapeHtml(formatDateTime(foundItem.occurred_at))}</div>
           </div>
           <span class="badge badge-status-${escapeHtml(foundItem.status)}">${escapeHtml(statusLabel(foundItem.status))}</span>
@@ -950,7 +996,7 @@
           </div>
         </div>
 
-        <div style="display:flex;justify-content:flex-end;gap:0.75rem">
+        <div class="form-actions end" style="margin-top:0">
           <button type="submit" id="start-claim-btn" class="btn btn-amber btn-lg">Start Verification (3 Questions)</button>
         </div>
       </form>
@@ -1016,32 +1062,33 @@
     });
 
     function renderQuestionStep(claimId, questions, lastFeedback = null) {
+      setClaimStep(1);
       const feedbackBanner = lastFeedback
-        ? `<div class="card card-pad" role="status" aria-live="polite" style="border-left:4px solid var(--red-700);background:var(--red-100);color:var(--red-700);margin-bottom:1rem">
-             <strong>Attempt scored ${pct(lastFeedback.score)}% (needs 70%)</strong>
-             <p style="margin:0.3rem 0 0">${escapeHtml(lastFeedback.reasoning)}</p>
-             <p style="margin:0.35rem 0 0;font-weight:700">Attempts remaining: ${lastFeedback.attempts_left}</p>
+        ? `<div class="feedback-banner" role="status" aria-live="polite">
+             <strong>Attempt scored <span class="mono">${pct(lastFeedback.score)}%</span> (needs 70%)</strong>
+             <p>${escapeHtml(lastFeedback.reasoning)}</p>
+             <p><strong>Attempts remaining: <span class="mono">${lastFeedback.attempts_left}</span></strong></p>
            </div>`
         : "";
 
       stage.innerHTML = `
         ${feedbackBanner}
-        <form id="claim-answers-form" class="card card-pad" style="display:grid;gap:1.1rem" novalidate>
+        <form id="claim-answers-form" class="card card-pad stack" novalidate>
           <div>
             <span class="eyebrow">Claim #${claimId} &middot; VerifierAgent</span>
-            <h2 style="margin:0.4rem 0 0.2rem;font-size:1.25rem">Answer these 3 ownership questions</h2>
+            <h2 style="margin:var(--s-2) 0 var(--s-1);font-size:1.3rem">Answer these 3 ownership questions</h2>
             <p class="form-hint" style="margin:0">Be specific about hidden stickers, initials, wear, or contents.</p>
           </div>
           ${questions
             .map(
               (q, idx) => `
-            <div class="form-field">
-              <label class="form-label" for="ans-${idx}">Q${idx + 1}. ${escapeHtml(q)}</label>
-              <textarea id="ans-${idx}" class="textarea" style="min-height:76px" required placeholder="Enter your specific answer..."></textarea>
+            <div class="form-field question-card">
+              <label class="form-label" for="ans-${idx}"><span class="q-num">Q${idx + 1}</span><span>${escapeHtml(q)}</span></label>
+              <textarea id="ans-${idx}" class="textarea" style="min-height:84px" required placeholder="Enter your specific answer..."></textarea>
             </div>`
             )
             .join("")}
-          <div style="display:flex;justify-content:flex-end">
+          <div class="form-actions end" style="margin-top:0">
             <button type="submit" id="submit-answers-btn" class="btn btn-amber btn-lg">Submit Answers for AI Grading</button>
           </div>
         </form>
@@ -1066,6 +1113,7 @@
         btn.disabled = true;
         btn.textContent = "VerifierAgent grading...";
         setBusy(stage, true);
+        setClaimStep(2);
 
         try {
           const res = await API.submitClaimAnswers(claimId, answers);
@@ -1079,6 +1127,7 @@
           }
         } catch (err) {
           Toast.show(err.message, "error");
+          setClaimStep(1);
           btn.disabled = false;
           btn.textContent = "Submit Answers for AI Grading";
         } finally {
@@ -1104,41 +1153,53 @@
           : `data:image/png;base64,${rawQr}`
         : "";
 
+      const handoffCode = escapeHtml(res.handoff?.code || "");
+      setClaimStep(3);
       stage.innerHTML = `
         <div class="handoff-pass">
           <div class="handoff-pass-head">
             <div>
-              <span class="eyebrow eyebrow-dark">Ownership Verified (${pct(res.score)}%)</span>
-              <h2 style="margin:0.35rem 0 0;font-size:1.3rem">Official Recovery Handoff Pass</h2>
+              <span class="eyebrow eyebrow-dark">${iconSvg("check")} Ownership verified &middot; <span class="mono">${pct(res.score)}%</span></span>
+              <h2>Recovery handoff pass</h2>
             </div>
-            <div class="handoff-code-box">${escapeHtml(res.handoff?.code || "")}</div>
+            <div class="handoff-code-box">${handoffCode}</div>
           </div>
-          <div class="card-pad" style="display:grid;gap:1.25rem">
-            <div style="padding:0.85rem 1rem;border-radius:var(--radius-sm);background:var(--amber-50);border:1px solid var(--amber-500);color:var(--navy-900)">
-              <strong>Pickup Instructions:</strong> Show this at the Security Desk, Admin Block
+          <div class="handoff-body">
+            <div class="pickup-note">
+              ${iconSvg("building")}
+              <span><strong>Pickup:</strong> Show this at the Security Desk, Admin Block</span>
             </div>
 
-            <p style="margin:0;color:var(--text-secondary)"><strong>VerifierAgent:</strong> ${escapeHtml(res.reasoning)}</p>
-
-            <div class="two-col">
-              <div>
-                <h3 style="margin:0 0 0.5rem;font-size:0.95rem">Unblurred Evidence Photo</h3>
-                ${
-                  unblurredUrl
-                    ? `<img src="${escapeHtml(unblurredUrl)}" alt="Unblurred verified photo of ${escapeHtml(foundItem.title)}" style="border-radius:var(--radius-sm);border:1px solid var(--border);max-height:260px;width:100%;object-fit:cover" />`
-                    : `<p class="form-hint">No original photo was uploaded for this item.</p>`
-                }
-              </div>
-              <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.65rem;padding:1rem;background:var(--bg-subtle);border-radius:var(--radius)">
+            <div class="handoff-grid">
+              <div class="qr-panel">
+                <span class="qr-caption">Scan at the desk</span>
                 ${
                   qrSrc
-                    ? `<img src="${escapeHtml(qrSrc)}" alt="QR code for handoff code ${escapeHtml(res.handoff?.code || "")}" class="qr-frame" />`
-                    : `<div class="qr-frame" style="display:grid;place-items:center;font-family:var(--font-mono)">${escapeHtml(res.handoff?.code || "")}</div>`
+                    ? `<img src="${escapeHtml(qrSrc)}" alt="QR code for handoff code ${handoffCode}" class="qr-frame" />`
+                    : `<div class="qr-frame" style="display:grid;place-items:center;font-family:var(--font-mono)">${handoffCode}</div>`
                 }
-                <span class="form-hint">Handoff Code: <strong>${escapeHtml(res.handoff?.code || "")}</strong></span>
-                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:center">
+                <span class="qr-caption">Handoff code</span>
+                <span class="qr-code-big">${handoffCode}</span>
+                <div class="btn-row" style="justify-content:center">
                   ${qrSrc ? `<button type="button" id="enlarge-qr-btn" class="btn btn-outline btn-sm">Enlarge QR</button>` : ""}
-                  <a href="#/desk" class="btn btn-navy btn-sm">Open Security Desk Simulator</a>
+                  <a href="#/desk" class="btn btn-navy btn-sm">Open Security Desk simulator</a>
+                </div>
+              </div>
+              <div class="stack">
+                <div class="evidence-section">
+                  <h3>Unblurred evidence photo</h3>
+                  ${
+                    unblurredUrl
+                      ? `<div class="reveal-photo">
+                          <img src="${escapeHtml(unblurredUrl)}" alt="Unblurred verified photo of ${escapeHtml(foundItem.title)}" />
+                          <span class="stamp stamp-found">Verified</span>
+                        </div>`
+                      : `<p class="form-hint">No original photo was uploaded for this item.</p>`
+                  }
+                </div>
+                <div class="evidence-section">
+                  <h3>VerifierAgent reasoning</h3>
+                  <p style="color:#374151">${escapeHtml(res.reasoning)}</p>
                 </div>
               </div>
             </div>
@@ -1149,9 +1210,9 @@
         Modal.open({
           title: `Security Desk Pass · ${res.handoff?.code || ""}`,
           bodyHtml: `
-            <div style="display:grid;place-items:center;gap:0.85rem;text-align:center">
-              <img src="${escapeHtml(qrSrc)}" alt="Enlarged QR pass" style="width:260px;height:260px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.5rem;background:#fff" />
-              <div class="handoff-code-box" style="color:var(--navy-900)">${escapeHtml(res.handoff?.code || "")}</div>
+            <div class="modal-qr">
+              <img src="${escapeHtml(qrSrc)}" alt="Enlarged QR pass" />
+              <div class="handoff-code-box">${handoffCode}</div>
               <p class="form-hint" style="margin:0">Show this at the Security Desk, Admin Block</p>
             </div>
           `
@@ -1161,11 +1222,12 @@
     }
 
     function renderLocked(res) {
+      setClaimStep(2, 2);
       stage.innerHTML = `
-        <div class="card card-pad" style="border-left:5px solid var(--red-700)">
-          <span class="badge badge-status-flagged">CLAIM LOCKED</span>
-          <h2 style="margin:0.65rem 0 0.35rem">Maximum Verification Attempts Reached</h2>
-          <p style="color:var(--text-secondary)">${escapeHtml(res.reasoning || "This claim has been locked after 3 unsuccessful attempts.")}</p>
+        <div class="card card-pad locked-card">
+          <span class="stamp stamp-lost" style="margin-left:0">Claim locked</span>
+          <h2>Maximum verification attempts reached</h2>
+          <p style="color:#374151">${escapeHtml(res.reasoning || "This claim has been locked after 3 unsuccessful attempts.")}</p>
           <p style="margin-bottom:1.25rem">Please visit the <strong>Security Desk, Admin Block</strong> with physical ID or purchase proof for manual verification.</p>
           <a href="#/browse" class="btn btn-outline">Return to Case Files</a>
         </div>
@@ -1190,12 +1252,12 @@
             </div>
           </div>
 
-          <form id="notif-contact-form" class="card card-pad" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:flex-end;margin-bottom:1.25rem">
-            <div class="form-field" style="flex:1;min-width:220px">
-              <label class="form-label" for="notif-contact-input">Active Campus Contact</label>
+          <form id="notif-contact-form" class="card card-pad desk-form" style="margin-bottom:var(--s-5)">
+            <div class="form-field">
+              <label class="form-label" for="notif-contact-input">Active campus contact</label>
               <input id="notif-contact-input" class="input" type="text" value="${escapeHtml(remembered.contact)}" placeholder="e.g., diya@svyasa.edu.in" />
             </div>
-            <button type="submit" class="btn btn-navy">Load Inbox</button>
+            <button type="submit" class="btn btn-navy">Load inbox</button>
           </form>
 
           <div id="notif-list">${SkeletonRows(3)}</div>
@@ -1234,27 +1296,38 @@
           });
           return;
         }
+        const kindIcons = {
+          match_found: "sparkle",
+          claim_received: "VerifierAgent",
+          verification_passed: "check",
+          verification_failed: "lock",
+          handoff_ready: "HandoffAgent",
+          item_returned: "returned",
+          flagged: "bell"
+        };
         listEl.innerHTML = `
-          <div style="display:grid;gap:0.75rem">
+          <div class="notif-list">
             ${items
               .map(
                 (n) => `
               <article class="notif-card ${n.read ? "" : "is-unread"}" data-notif-id="${n.id}">
+                <span class="notif-icon" aria-hidden="true">${iconSvg(kindIcons[n.kind] || "bell")}</span>
                 <div>
-                  <div class="badge-group" style="margin-bottom:0.35rem">
+                  <div class="badge-group">
                     <span class="badge ${n.read ? "badge-category" : "badge-status-matched"}">${escapeHtml(n.kind.replace(/_/g, " "))}</span>
-                    <span class="form-hint">${escapeHtml(formatDateTime(n.created_at))}</span>
+                    <span class="form-hint mono">${escapeHtml(formatDateTime(n.created_at))}</span>
+                    ${n.read ? "" : `<span class="sr-only">Unread</span>`}
                   </div>
-                  <h2 style="margin:0 0 0.25rem;font-size:1rem">${escapeHtml(n.title)}</h2>
-                  <p style="margin:0;color:var(--text-secondary);font-size:0.9rem">${escapeHtml(n.body)}</p>
-                  <div style="margin-top:0.65rem">
+                  <h2>${escapeHtml(n.title)}</h2>
+                  <p>${escapeHtml(n.body)}</p>
+                  <div class="notif-actions">
                     <a href="#/items/${n.item_id}" class="btn btn-outline btn-sm">Open ${formatCaseId(n.item_id)}</a>
                   </div>
                 </div>
                 <div>
                   ${
                     n.read
-                      ? `<span class="form-hint">Read</span>`
+                      ? `<span class="notif-read">Read</span>`
                       : `<button type="button" class="btn btn-amber btn-sm mark-read-btn" data-id="${n.id}">Mark read</button>`
                   }
                 </div>
@@ -1318,25 +1391,25 @@
           <div class="page-header">
             <div>
               <span class="eyebrow">Admin Block Ground Floor</span>
-              <h1 class="page-title">Security Desk Handoff</h1>
+              <h1 class="page-title">Security Desk handoff</h1>
               <p class="page-lead">Verify a claimant's handoff code or scan their QR pass to release the item and mark the case as returned.</p>
             </div>
           </div>
 
-          <div class="card card-pad" style="display:grid;gap:1.15rem">
-            <form id="desk-verify-form" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:flex-end" novalidate>
-              <div class="form-field" style="flex:1;min-width:220px">
-                <label class="form-label" for="desk-code-input">Handoff Code</label>
-                <input id="desk-code-input" class="input" type="text" required placeholder="e.g., LF-849201" style="font-family:var(--font-mono);text-transform:uppercase" />
+          <div class="card card-pad stack">
+            <form id="desk-verify-form" class="desk-form" novalidate>
+              <div class="form-field">
+                <label class="form-label" for="desk-code-input">Handoff code</label>
+                <input id="desk-code-input" class="input desk-code-input" type="text" required placeholder="e.g., LF-849201" autocomplete="off" />
               </div>
               <button type="submit" id="desk-submit-btn" class="btn btn-amber btn-lg">Confirm Handoff</button>
-              <button type="button" id="desk-scan-btn" class="btn btn-outline btn-lg">Scan QR with Camera</button>
+              <button type="button" id="desk-scan-btn" class="btn btn-outline btn-lg">Scan QR with camera</button>
             </form>
 
             <div id="desk-scanner-wrap" class="scanner-box" hidden>
               <video id="desk-video" playsinline muted></video>
               <canvas id="desk-canvas" hidden></canvas>
-              <div style="display:flex;align-items:center;justify-content:space-between;padding:0.55rem 0.85rem;color:#f8fafc;font-size:0.82rem">
+              <div class="scanner-bar">
                 <span>Point camera at claimant's QR pass</span>
                 <button type="button" id="desk-stop-scan" class="btn-link-light">Stop Camera</button>
               </div>
@@ -1388,12 +1461,12 @@
         const res = await API.verifyHandoff(code);
         Toast.show(res.message, "success");
         resultEl.innerHTML = `
-          <div role="status" aria-live="polite" style="padding:1.1rem;border-radius:var(--radius);background:#f6fef9;border:1px solid #86efac;display:grid;gap:0.85rem">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem">
+          <div role="status" aria-live="polite" class="result-success">
+            <div class="section-head" style="margin:0">
               <span class="desk-stamp">HANDOFF CONFIRMED &middot; RETURNED</span>
               <span class="case-id">${formatCaseId(res.item.id)}</span>
             </div>
-            <p style="margin:0;font-weight:600">${escapeHtml(res.message)}</p>
+            <p>${escapeHtml(res.message)}</p>
             <div>${ItemCard(res.item)}</div>
           </div>
         `;
@@ -1401,7 +1474,7 @@
         setFieldError(codeInput, err.message);
         Toast.show(err.message, "error");
         resultEl.innerHTML = `
-          <div role="alert" style="padding:0.9rem 1rem;border-radius:var(--radius-sm);background:var(--red-100);color:var(--red-700)">
+          <div role="alert" class="result-error">
             <strong>Verification failed:</strong> ${escapeHtml(err.message)}
           </div>
         `;
@@ -1473,17 +1546,23 @@
         <div class="container">
           <div class="page-header">
             <div>
-              <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Autonomous Audit Log</span>
-              <h1 class="page-title">Agent Activity Timeline</h1>
-              <p class="page-lead">Every Intake, Matcher, Verifier, Notifier, and Handoff step recorded with execution timings.</p>
+              <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Autonomous audit log</span>
+              <h1 class="page-title">Agent activity timeline</h1>
+              <p class="page-lead">Every Intake, Matcher, Verifier, Notifier and Handoff step, logged with its timestamp and execution time.</p>
             </div>
-            <label for="activity-live-toggle" style="display:inline-flex;align-items:center;gap:0.5rem;min-height:44px;font-weight:650;font-size:0.9rem;cursor:pointer">
-              <input id="activity-live-toggle" type="checkbox" checked style="width:18px;height:18px" />
+            <label for="activity-live-toggle" class="check-toggle">
+              <input id="activity-live-toggle" type="checkbox" checked />
               Auto-refresh (3s)
             </label>
           </div>
 
-          <form id="activity-filters" class="card filter-bar" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+          <div class="agent-legend"><span class="sr-only">Agent colour key:</span>
+            ${["IntakeAgent", "MatcherAgent", "VerifierAgent", "NotifierAgent", "HandoffAgent", "Orchestrator"]
+              .map((a) => `<span><span class="agent-icon agent-${a}" aria-hidden="true">${iconSvg(a)}</span>${a}</span>`)
+              .join("")}
+          </div>
+
+          <form id="activity-filters" class="card filter-bar filter-bar-4">
             <div>
               <label class="form-hint" for="act-item-id">Filter by Item ID</label>
               <input id="act-item-id" class="input" type="number" min="1" value="${escapeHtml(initialItemId)}" placeholder="e.g., 2" />
@@ -1504,7 +1583,7 @@
                 <option value="Orchestrator">Orchestrator</option>
               </select>
             </div>
-            <div style="display:flex;align-items:flex-end;gap:0.5rem">
+            <div class="filter-actions">
               <button type="submit" class="btn btn-navy" style="flex:1">Apply</button>
               <button type="button" id="act-reset-btn" class="btn btn-outline">Reset</button>
             </div>
@@ -1678,6 +1757,13 @@
         navToggle.setAttribute("aria-expanded", String(open));
       });
     }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && nav && nav.classList.contains("is-open")) {
+        closeMobileNav();
+        navToggle?.focus();
+      }
+    });
 
     const mockBanner = document.getElementById("mock-banner");
     if (API.isMockMode() && mockBanner) {
