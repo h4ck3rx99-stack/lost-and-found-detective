@@ -24,12 +24,16 @@
     SkeletonCards,
     SkeletonRows,
     EmptyState,
+    setBusy,
+    setFieldError,
+    clearFormErrors,
     Toast,
     Modal
   } = UI;
 
   let activeCleanup = null;
   let cachedLocations = null;
+  let locationsPromise = null;
   let jsqrPromise = null;
 
   function toLocalDatetimeInputValue(date = new Date()) {
@@ -39,11 +43,21 @@
 
   async function loadLocationsCached() {
     if (cachedLocations) return cachedLocations;
-    cachedLocations = await API.getLocations();
-    return cachedLocations;
+    if (!locationsPromise) {
+      locationsPromise = API.getLocations()
+        .then((locs) => {
+          cachedLocations = locs;
+          return locs;
+        })
+        .catch((err) => {
+          locationsPromise = null;
+          throw err;
+        });
+    }
+    return locationsPromise;
   }
 
-  async function refreshUnreadBadge() {
+  async function refreshUnreadBadge(prefetchedList = null) {
     const badge = document.getElementById("nav-unread-badge");
     if (!badge) return;
     const { contact } = getRememberedUser();
@@ -52,7 +66,9 @@
       return;
     }
     try {
-      const list = await API.getNotifications(contact);
+      const list = Array.isArray(prefetchedList)
+        ? prefetchedList
+        : await API.getNotifications(contact);
       const unread = list.filter((n) => !n.read).length;
       if (unread > 0) {
         badge.textContent = unread > 99 ? "99+" : String(unread);
@@ -155,11 +171,14 @@
 
     let seenEventIds = new Set();
     let initialLoad = true;
+    const statsEl = document.getElementById("home-stats");
+    const feedEl = document.getElementById("home-live-feed");
+    setBusy(statsEl, true);
+    setBusy(feedEl, true);
 
     async function loadStats() {
       try {
         const s = await API.getStats();
-        const statsEl = document.getElementById("home-stats");
         if (!statsEl) return;
         statsEl.innerHTML = `
           <div class="stat-card"><div class="stat-label">Lost Open</div><div class="stat-value">${s.lost_open}</div></div>
@@ -171,11 +190,12 @@
         `;
       } catch (err) {
         Toast.show(err.message, "error");
+      } finally {
+        setBusy(statsEl, false);
       }
     }
 
     async function pollFeed() {
-      const feedEl = document.getElementById("home-live-feed");
       if (!feedEl) return;
       try {
         const events = await API.getRecentEvents(15);
@@ -184,7 +204,8 @@
             title: "Agents are standing by",
             body: "No agent events recorded yet. Report a lost or found item to watch the autonomous pipeline run.",
             actionHref: "#/report/lost",
-            actionLabel: "Report an item"
+            actionLabel: "Report an item",
+            headingTag: "h3"
           });
           return;
         }
@@ -211,20 +232,35 @@
         if (initialLoad) {
           feedEl.innerHTML = EmptyState({
             title: "Unable to load live feed",
-            body: err.message
+            body: err.message,
+            headingTag: "h3"
           });
         }
+      } finally {
+        setBusy(feedEl, false);
       }
     }
 
     loadStats();
     pollFeed();
     const timer = setInterval(() => {
+      if (document.hidden) return;
       pollFeed();
       loadStats();
     }, 3000);
 
-    return () => clearInterval(timer);
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        pollFeed();
+        loadStats();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }
 
   /* ========================================================================
@@ -303,14 +339,15 @@
 
                 <div class="form-field full">
                   <label class="form-label" for="item-image">Photo (${isFound ? "Recommended — blurred publicly" : "Optional"})</label>
-                  <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload item photo by clicking or dropping a file">
-                    <input id="item-image" name="image" class="dropzone-input" type="file" accept="image/jpeg,image/png,image/webp" />
-                    <strong style="display:block;color:var(--navy-900)">Drag &amp; drop an image here, or click to browse</strong>
-                    <span class="form-hint">JPEG, PNG, or WEBP up to 8 MB</span>
+                  <input id="item-image" name="image" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" />
+                  <div id="dropzone" class="dropzone">
+                    <strong style="display:block;color:var(--navy-900);margin-bottom:0.35rem">Drag &amp; drop an image here</strong>
+                    <button type="button" id="dropzone-browse-btn" class="btn btn-outline btn-sm">Choose photo</button>
+                    <span class="form-hint" style="display:block;margin-top:0.35rem">JPEG, PNG, or WEBP up to 8 MB</span>
                   </div>
                   <div id="image-preview-wrap" class="preview-box" hidden>
                     <img id="image-preview-img" src="" alt="Selected item preview" />
-                    <button type="button" id="image-clear-btn" class="btn btn-outline btn-sm" style="position:absolute;top:0.5rem;right:0.5rem;background:rgba(255,255,255,0.92)">Remove</button>
+                    <button type="button" id="image-clear-btn" class="btn btn-outline btn-sm" aria-label="Remove selected photo" style="position:absolute;top:0.5rem;right:0.5rem;background:rgba(255,255,255,0.94)">Remove</button>
                   </div>
                 </div>
               </div>
@@ -344,6 +381,7 @@
     // Drag & drop photo preview
     const fileInput = document.getElementById("item-image");
     const dropzone = document.getElementById("dropzone");
+    const browsePhotoBtn = document.getElementById("dropzone-browse-btn");
     const previewWrap = document.getElementById("image-preview-wrap");
     const previewImg = document.getElementById("image-preview-img");
     const clearBtn = document.getElementById("image-clear-btn");
@@ -352,13 +390,16 @@
     function handleFile(file) {
       if (!file) return;
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        setFieldError(fileInput, "Please upload a JPEG, PNG, or WEBP image.");
         Toast.show("Please upload a JPEG, PNG, or WEBP image.", "error");
         return;
       }
       if (file.size > 8 * 1024 * 1024) {
+        setFieldError(fileInput, "Image exceeds the 8 MB limit.");
         Toast.show("Image exceeds the 8 MB limit.", "error");
         return;
       }
+      setFieldError(fileInput, "");
       selectedFile = file;
       const reader = new FileReader();
       reader.onload = () => {
@@ -368,6 +409,7 @@
       reader.readAsDataURL(file);
     }
 
+    browsePhotoBtn.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", () => handleFile(fileInput.files[0]));
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
@@ -380,12 +422,6 @@
       const file = e.dataTransfer?.files?.[0];
       if (file) handleFile(file);
     });
-    dropzone.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        fileInput.click();
-      }
-    });
     clearBtn.addEventListener("click", () => {
       selectedFile = null;
       fileInput.value = "";
@@ -396,15 +432,30 @@
     const form = document.getElementById("report-form");
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const title = document.getElementById("item-title").value.trim();
-      const description = document.getElementById("item-desc").value.trim();
+      clearFormErrors(form);
+      const titleEl = document.getElementById("item-title");
+      const descEl = document.getElementById("item-desc");
+      const nameEl = document.getElementById("reporter-name");
+      const contactEl = document.getElementById("reporter-contact");
+
+      const title = titleEl.value.trim();
+      const description = descEl.value.trim();
       const locationName = locSelect.value.trim();
       const occurredRaw = occurredInput.value;
-      const reporterName = document.getElementById("reporter-name").value.trim();
-      const reporterContact = document.getElementById("reporter-contact").value.trim();
+      const reporterName = nameEl.value.trim();
+      const reporterContact = contactEl.value.trim();
 
-      if (!title || !description || !locationName || !occurredRaw || !reporterName || !reporterContact) {
-        Toast.show("Please complete all required fields.", "error");
+      let firstInvalid = null;
+      if (!title) { setFieldError(titleEl, "Please enter an item title."); firstInvalid = firstInvalid || titleEl; }
+      if (!description) { setFieldError(descEl, "Please describe the item and clues."); firstInvalid = firstInvalid || descEl; }
+      if (!locationName) { setFieldError(locSelect, "Please choose a campus location."); firstInvalid = firstInvalid || locSelect; }
+      if (!occurredRaw) { setFieldError(occurredInput, "Please select the date and time."); firstInvalid = firstInvalid || occurredInput; }
+      if (!reporterName) { setFieldError(nameEl, "Please enter your name."); firstInvalid = firstInvalid || nameEl; }
+      if (!reporterContact) { setFieldError(contactEl, "Please enter your email or phone."); firstInvalid = firstInvalid || contactEl; }
+
+      if (firstInvalid) {
+        firstInvalid.focus();
+        Toast.show("Please complete the highlighted required fields.", "error");
         return;
       }
 
@@ -428,7 +479,7 @@
         { agent: "NotifierAgent", title: "NotifierAgent", state: "pending", stateLabel: "Queued", summary: "Standing by for high-confidence matches...", durationMs: null }
       ];
       workspace.innerHTML = `
-        <div class="card card-pad">
+        <div class="card card-pad" id="pipeline-card" aria-busy="true">
           <span class="eyebrow">Autonomous Pipeline Active</span>
           <h2 style="margin:0.4rem 0 0.25rem">Processing your ${escapeHtml(type)} report...</h2>
           <p class="form-hint" style="margin:0">Tracking live events emitted by backend agents.</p>
@@ -474,6 +525,7 @@
           ? "Alerted both parties via campus inbox."
           : "No alerts needed yet (watching incoming reports).";
         document.getElementById("pipeline-mount").innerHTML = PipelineStepper(steps);
+        setBusy(document.getElementById("pipeline-card"), false);
 
         refreshUnreadBadge();
         Toast.show(`Case ${formatCaseId(item.id)} logged!`, "success");
@@ -491,13 +543,14 @@
             <div class="two-col">
               <div>${ItemCard(item)}</div>
               <div style="display:grid;gap:0.85rem">
-                <h4 style="margin:0">Detected Matches (${matches.length})</h4>
+                <h3 style="margin:0;font-size:1.05rem">Detected Matches (${matches.length})</h3>
                 ${
                   matches.length
                     ? matches.map((m) => StackedScoreBar(m, item.id)).join("")
                     : EmptyState({
                         title: "No matches above 50% yet",
-                        body: "Your case is active. As soon as a matching item is reported, MatcherAgent will score and link it automatically."
+                        body: "Your case is active. As soon as a matching item is reported, MatcherAgent will score and link it automatically.",
+                        headingTag: "h3"
                       })
                 }
               </div>
@@ -505,12 +558,14 @@
           </div>
         `;
       } catch (err) {
+        setBusy(document.getElementById("pipeline-card"), false);
         Toast.show(err.message, "error");
         workspace.innerHTML = EmptyState({
           title: "Report submission failed",
           body: err.message,
           actionHref: `#/report/${type}`,
-          actionLabel: "Try again"
+          actionLabel: "Try again",
+          headingTag: "h2"
         });
       }
     });
@@ -598,6 +653,7 @@
     let debounceTimer = null;
 
     async function loadItems() {
+      setBusy(resultsEl, true);
       resultsEl.innerHTML = SkeletonCards(6);
       try {
         const items = await API.listItems({
@@ -612,7 +668,8 @@
             title: "No matching case files",
             body: "Try clearing one of your filters or search terms to view all active campus reports.",
             actionId: "reset-browse-filters",
-            actionLabel: "Reset all filters"
+            actionLabel: "Reset all filters",
+            headingTag: "h2"
           });
           document.getElementById("reset-browse-filters")?.addEventListener("click", () => {
             qInput.value = "";
@@ -627,7 +684,9 @@
         resultsEl.innerHTML = `<div class="cards-grid">${items.map(ItemCard).join("")}</div>`;
       } catch (err) {
         Toast.show(err.message, "error");
-        resultsEl.innerHTML = EmptyState({ title: "Could not load case files", body: err.message });
+        resultsEl.innerHTML = EmptyState({ title: "Could not load case files", body: err.message, headingTag: "h2" });
+      } finally {
+        setBusy(resultsEl, false);
       }
     }
 
@@ -656,6 +715,7 @@
     `);
 
     const root = document.getElementById("detail-root");
+    setBusy(root, true);
     try {
       const [item, matches, events] = await Promise.all([
         API.getItem(itemId),
@@ -667,6 +727,9 @@
       const imgSrc = toPublicImageSrc(item.public_image_url);
       const attrsEntries = Object.entries(item.public_attrs || {});
       const canClaim = isFound && item.status !== "returned";
+      const hasCoords = Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng));
+      const mapLat = Number(item.lat).toFixed(6);
+      const mapLng = Number(item.lng).toFixed(6);
 
       root.innerHTML = `
         <div class="page-header">
@@ -731,6 +794,21 @@
               </div>
 
               ${
+                hasCoords
+                  ? `<div>
+                      <h3 style="margin:0 0 0.45rem;font-size:0.9rem;color:var(--text-muted)">Campus Location Map (${escapeHtml(item.location_name)})</h3>
+                      <iframe
+                        class="map-embed"
+                        src="https://www.google.com/maps?q=${mapLat},${mapLng}&output=embed"
+                        title="Google Map showing ${escapeHtml(item.location_name)} (${mapLat}, ${mapLng})"
+                        loading="lazy"
+                        referrerpolicy="no-referrer-when-downgrade"
+                      ></iframe>
+                    </div>`
+                  : ""
+              }
+
+              ${
                 canClaim
                   ? `<div style="padding-top:0.5rem;border-top:1px solid var(--border)">
                       <a href="#/claim/${item.id}" class="btn btn-amber btn-lg" style="width:100%">This is mine — claim it</a>
@@ -750,7 +828,8 @@
                     ? matches.map((m) => StackedScoreBar(m, item.id)).join("")
                     : EmptyState({
                         title: "No matches linked yet",
-                        body: "MatcherAgent checks new lost and found reports continuously."
+                        body: "MatcherAgent checks new lost and found reports continuously.",
+                        headingTag: "h3"
                       })
                 }
               </div>
@@ -778,8 +857,11 @@
         title: "Case file unavailable",
         body: err.message,
         actionHref: "#/browse",
-        actionLabel: "Back to Browse"
+        actionLabel: "Back to Browse",
+        headingTag: "h2"
       });
+    } finally {
+      setBusy(root, false);
     }
   }
 
@@ -805,13 +887,16 @@
     `);
 
     const stage = document.getElementById("claim-stage");
+    setBusy(stage, true);
     let foundItem = null;
     try {
       foundItem = await API.getItem(foundItemId);
     } catch (err) {
-      stage.innerHTML = EmptyState({ title: "Found item not found", body: err.message, actionHref: "#/browse", actionLabel: "Browse Cases" });
+      stage.innerHTML = EmptyState({ title: "Found item not found", body: err.message, actionHref: "#/browse", actionLabel: "Browse Cases", headingTag: "h2" });
+      setBusy(stage, false);
       return;
     }
+    setBusy(stage, false);
 
     if (foundItem.type !== "found") {
       stage.innerHTML = EmptyState({
@@ -835,7 +920,7 @@
 
     // Step 1: Identify claimant
     stage.innerHTML = `
-      <form id="claim-start-form" class="card card-pad" style="display:grid;gap:1rem">
+      <form id="claim-start-form" class="card card-pad" style="display:grid;gap:1rem" novalidate>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-bottom:0.85rem;border-bottom:1px solid var(--border)">
           <div>
             <strong>Target Found Item:</strong> ${escapeHtml(foundItem.title)}
@@ -888,10 +973,16 @@
 
     document.getElementById("claim-start-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const name = document.getElementById("claimant-name").value.trim();
+      const startForm = e.currentTarget;
+      clearFormErrors(startForm);
+      const nameEl = document.getElementById("claimant-name");
+      const name = nameEl.value.trim();
       const contact = contactInput.value.trim();
       const lostId = lostSelect.value ? Number(lostSelect.value) : null;
       if (!name || !contact) {
+        if (!name) setFieldError(nameEl, "Please enter your full name.");
+        if (!contact) setFieldError(contactInput, "Please enter your email or phone.");
+        (!name ? nameEl : contactInput).focus();
         Toast.show("Please enter your name and contact.", "error");
         return;
       }
@@ -901,6 +992,7 @@
       const btn = document.getElementById("start-claim-btn");
       btn.disabled = true;
       btn.textContent = "Generating questions...";
+      setBusy(stage, true);
 
       try {
         const created = await API.createClaim({
@@ -914,12 +1006,14 @@
         Toast.show(err.message, "error");
         btn.disabled = false;
         btn.textContent = "Start Verification (3 Questions)";
+      } finally {
+        setBusy(stage, false);
       }
     });
 
     function renderQuestionStep(claimId, questions, lastFeedback = null) {
       const feedbackBanner = lastFeedback
-        ? `<div class="card card-pad" style="border-left:4px solid var(--red-700);background:var(--red-100);color:var(--red-700);margin-bottom:1rem">
+        ? `<div class="card card-pad" role="status" aria-live="polite" style="border-left:4px solid var(--red-700);background:var(--red-100);color:var(--red-700);margin-bottom:1rem">
              <strong>Attempt scored ${pct(lastFeedback.score)}% (needs 70%)</strong>
              <p style="margin:0.3rem 0 0">${escapeHtml(lastFeedback.reasoning)}</p>
              <p style="margin:0.35rem 0 0;font-weight:700">Attempts remaining: ${lastFeedback.attempts_left}</p>
@@ -928,7 +1022,7 @@
 
       stage.innerHTML = `
         ${feedbackBanner}
-        <form id="claim-answers-form" class="card card-pad" style="display:grid;gap:1.1rem">
+        <form id="claim-answers-form" class="card card-pad" style="display:grid;gap:1.1rem" novalidate>
           <div>
             <span class="eyebrow">Claim #${claimId} &middot; VerifierAgent</span>
             <h2 style="margin:0.4rem 0 0.2rem;font-size:1.25rem">Answer these 3 ownership questions</h2>
@@ -951,14 +1045,23 @@
 
       document.getElementById("claim-answers-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const answers = questions.map((_, idx) => document.getElementById(`ans-${idx}`).value.trim());
-        if (answers.some((a) => !a)) {
+        const ansForm = e.currentTarget;
+        clearFormErrors(ansForm);
+        const inputs = questions.map((_, idx) => document.getElementById(`ans-${idx}`));
+        const answers = inputs.map((el) => el.value.trim());
+        const missingIdx = answers.findIndex((a) => !a);
+        if (missingIdx !== -1) {
+          inputs.forEach((el, idx) => {
+            if (!answers[idx]) setFieldError(el, "Please provide an answer to this question.");
+          });
+          inputs[missingIdx].focus();
           Toast.show("Please answer all 3 questions.", "error");
           return;
         }
         const btn = document.getElementById("submit-answers-btn");
         btn.disabled = true;
         btn.textContent = "VerifierAgent grading...";
+        setBusy(stage, true);
 
         try {
           const res = await API.submitClaimAnswers(claimId, answers);
@@ -974,6 +1077,8 @@
           Toast.show(err.message, "error");
           btn.disabled = false;
           btn.textContent = "Submit Answers for AI Grading";
+        } finally {
+          setBusy(stage, false);
         }
       });
     }
@@ -1100,22 +1205,26 @@
       if (!contact) {
         listEl.innerHTML = EmptyState({
           title: "No contact selected yet",
-          body: "Enter your campus email or phone above (or submit a lost/found report) to check your notifications."
+          body: "Enter your campus email or phone above (or submit a lost/found report) to check your notifications.",
+          headingTag: "h2"
         });
+        setBusy(listEl, false);
         return;
       }
       setRememberedUser(undefined, contact);
-      refreshUnreadBadge();
+      setBusy(listEl, true);
       listEl.innerHTML = SkeletonRows(3);
 
       try {
         const items = await API.getNotifications(contact);
+        refreshUnreadBadge(items);
         if (!items.length) {
           listEl.innerHTML = EmptyState({
             title: "Inbox is clear",
             body: `No notifications found for ${contact} yet.`,
             actionHref: "#/browse",
-            actionLabel: "Browse Case Files"
+            actionLabel: "Browse Case Files",
+            headingTag: "h2"
           });
           return;
         }
@@ -1130,7 +1239,7 @@
                     <span class="badge ${n.read ? "badge-category" : "badge-status-matched"}">${escapeHtml(n.kind.replace(/_/g, " "))}</span>
                     <span class="form-hint">${escapeHtml(formatDateTime(n.created_at))}</span>
                   </div>
-                  <h3 style="margin:0 0 0.25rem;font-size:1rem">${escapeHtml(n.title)}</h3>
+                  <h2 style="margin:0 0 0.25rem;font-size:1rem">${escapeHtml(n.title)}</h2>
                   <p style="margin:0;color:var(--text-secondary);font-size:0.9rem">${escapeHtml(n.body)}</p>
                   <div style="margin-top:0.65rem">
                     <a href="#/items/${n.item_id}" class="btn btn-outline btn-sm">Open ${formatCaseId(n.item_id)}</a>
@@ -1157,7 +1266,6 @@
               await API.markNotificationRead(id);
               Toast.show("Marked as read.", "success");
               loadInbox();
-              refreshUnreadBadge();
             } catch (err) {
               Toast.show(err.message, "error");
               btn.disabled = false;
@@ -1166,7 +1274,9 @@
         });
       } catch (err) {
         Toast.show(err.message, "error");
-        listEl.innerHTML = EmptyState({ title: "Could not load notifications", body: err.message });
+        listEl.innerHTML = EmptyState({ title: "Could not load notifications", body: err.message, headingTag: "h2" });
+      } finally {
+        setBusy(listEl, false);
       }
     }
 
@@ -1208,7 +1318,7 @@
           </div>
 
           <div class="card card-pad" style="display:grid;gap:1.15rem">
-            <form id="desk-verify-form" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:flex-end">
+            <form id="desk-verify-form" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:flex-end" novalidate>
               <div class="form-field" style="flex:1;min-width:220px">
                 <label class="form-label" for="desk-code-input">Handoff Code</label>
                 <input id="desk-code-input" class="input" type="text" required placeholder="e.g., LF-849201" style="font-family:var(--font-mono);text-transform:uppercase" />
@@ -1256,17 +1366,23 @@
     }
 
     async function redeemCode(rawCode) {
+      setFieldError(codeInput, "");
       const code = String(rawCode || "").trim().toUpperCase();
-      if (!code) return;
+      if (!code) {
+        setFieldError(codeInput, "Please enter a handoff code.");
+        codeInput.focus();
+        return;
+      }
       const btn = document.getElementById("desk-submit-btn");
       btn.disabled = true;
       btn.textContent = "Verifying...";
+      setBusy(resultEl, true);
 
       try {
         const res = await API.verifyHandoff(code);
         Toast.show(res.message, "success");
         resultEl.innerHTML = `
-          <div style="padding:1.1rem;border-radius:var(--radius);background:#f6fef9;border:1px solid #86efac;display:grid;gap:0.85rem">
+          <div role="status" aria-live="polite" style="padding:1.1rem;border-radius:var(--radius);background:#f6fef9;border:1px solid #86efac;display:grid;gap:0.85rem">
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem">
               <span class="desk-stamp">HANDOFF CONFIRMED &middot; RETURNED</span>
               <span class="case-id">${formatCaseId(res.item.id)}</span>
@@ -1276,13 +1392,15 @@
           </div>
         `;
       } catch (err) {
+        setFieldError(codeInput, err.message);
         Toast.show(err.message, "error");
         resultEl.innerHTML = `
-          <div style="padding:0.9rem 1rem;border-radius:var(--radius-sm);background:var(--red-100);color:var(--red-700)">
+          <div role="alert" style="padding:0.9rem 1rem;border-radius:var(--radius-sm);background:var(--red-100);color:var(--red-700)">
             <strong>Verification failed:</strong> ${escapeHtml(err.message)}
           </div>
         `;
       } finally {
+        setBusy(resultEl, false);
         btn.disabled = false;
         btn.textContent = "Confirm Handoff";
       }
@@ -1353,8 +1471,8 @@
               <h1 class="page-title">Agent Activity Timeline</h1>
               <p class="page-lead">Every Intake, Matcher, Verifier, Notifier, and Handoff step recorded with execution timings.</p>
             </div>
-            <label style="display:inline-flex;align-items:center;gap:0.5rem;font-weight:650;font-size:0.9rem;cursor:pointer">
-              <input id="activity-live-toggle" type="checkbox" checked />
+            <label for="activity-live-toggle" style="display:inline-flex;align-items:center;gap:0.5rem;min-height:44px;font-weight:650;font-size:0.9rem;cursor:pointer">
+              <input id="activity-live-toggle" type="checkbox" checked style="width:18px;height:18px" />
               Auto-refresh (3s)
             </label>
           </div>
@@ -1407,6 +1525,7 @@
 
       if (!isPoll) {
         firstRender = true;
+        setBusy(feedEl, true);
         feedEl.innerHTML = SkeletonRows(5);
       }
 
@@ -1423,7 +1542,8 @@
         if (!events.length) {
           feedEl.innerHTML = EmptyState({
             title: "No agent events match this filter",
-            body: "Clear filters or trigger an item report / claim to observe live agent execution."
+            body: "Clear filters or trigger an item report / claim to observe live agent execution.",
+            headingTag: "h2"
           });
           return;
         }
@@ -1450,8 +1570,10 @@
       } catch (err) {
         if (!isPoll) {
           Toast.show(err.message, "error");
-          feedEl.innerHTML = EmptyState({ title: "Could not load agent activity", body: err.message });
+          feedEl.innerHTML = EmptyState({ title: "Could not load agent activity", body: err.message, headingTag: "h2" });
         }
+      } finally {
+        setBusy(feedEl, false);
       }
     }
 
@@ -1469,10 +1591,19 @@
 
     loadEvents(false);
     const timer = setInterval(() => {
-      if (liveToggle.checked) loadEvents(true);
+      if (document.hidden || !liveToggle.checked) return;
+      loadEvents(true);
     }, 3000);
 
-    return () => clearInterval(timer);
+    const onVisibilityChange = () => {
+      if (!document.hidden && liveToggle.checked) loadEvents(true);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }
 
   /* ========================================================================
@@ -1515,11 +1646,13 @@
       setViewHtml(`
         <section class="page-section">
           <div class="container">
+            <h1 class="page-title">Case route not found</h1>
             ${EmptyState({
-              title: "Case route not found",
+              title: "Unknown route",
               body: `No view matches "${path}".`,
               actionHref: "#/",
-              actionLabel: "Return to Dashboard"
+              actionLabel: "Return to Dashboard",
+              headingTag: "h2"
             })}
           </div>
         </section>
@@ -1552,7 +1685,9 @@
     }
 
     global.addEventListener("hashchange", navigate);
-    refreshUnreadBadge();
+    if (parseHash().path !== "/notifications") {
+      refreshUnreadBadge();
+    }
     navigate();
   }
 

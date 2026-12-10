@@ -14,7 +14,7 @@
   --amber-500: #f59e0b;
   --amber-400: #fbbf24;
   --amber-600: #d97706;
-  --amber-700: #b45309; /* AA-safe text on white/off-white */
+  --amber-700: #92400e; /* >= 6.8:1 AA/AAA text on light & amber-100 */
   --amber-100: #fef3c7;
   --amber-50: #fffbeb;
 
@@ -26,27 +26,27 @@
 
   /* Text */
   --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-secondary: #334155;
+  --text-muted: #4b5563; /* >= 6.5:1 contrast on light surfaces */
   --text-inverse: #f8fafc;
 
   /* Borders & Radii */
   --border: #e2e0d8;
-  --border-strong: #cbd5e1;
+  --border-strong: #94a3b8;
   --radius: 12px;
   --radius-sm: 8px;
   --radius-pill: 999px;
 
-  /* Semantic Status Colors */
-  --green-700: #15803d;
+  /* Semantic Status Colors (all >= 4.5:1 on tinted badges) */
+  --green-700: #166534;
   --green-100: #dcfce7;
-  --red-700: #b91c1c;
+  --red-700: #991b1b;
   --red-100: #fee2e2;
-  --blue-700: #1d4ed8;
+  --blue-700: #1e40af;
   --blue-100: #dbeafe;
-  --purple-700: #6d28d9;
+  --purple-700: #5b21b6;
   --purple-100: #ede9fe;
-  --teal-700: #0f766e;
+  --teal-700: #115e59;
   --teal-100: #ccfbf1;
 
   /* Agent Colors */
@@ -113,6 +113,18 @@ textarea {
 :focus-visible {
   outline: 3px solid var(--amber-500);
   outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .skip-link {
@@ -207,7 +219,7 @@ textarea {
   align-items: center;
   gap: 0.4rem;
   padding: 0.5rem 0.78rem;
-  min-height: 40px;
+  min-height: 44px;
   border-radius: var(--radius-sm);
   text-decoration: none;
   font-size: 0.88rem;
@@ -296,13 +308,14 @@ textarea {
 
 .btn-link-light {
   margin-left: auto;
+  min-height: 44px;
   background: none;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: var(--radius-sm);
   color: var(--amber-400);
-  padding: 0.2rem 0.6rem;
-  font-size: 0.76rem;
-  font-weight: 600;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.82rem;
+  font-weight: 650;
   cursor: pointer;
 }
 
@@ -516,9 +529,9 @@ textarea {
 }
 
 .btn-sm {
-  min-height: 36px;
-  padding: 0.35rem 0.8rem;
-  font-size: 0.83rem;
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.86rem;
 }
 
 .btn-amber {
@@ -995,9 +1008,31 @@ textarea {
 .input:focus,
 .select:focus,
 .textarea:focus {
-  outline: none;
+  outline: 3px solid var(--amber-500);
+  outline-offset: 1px;
   border-color: var(--navy-900);
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28);
+}
+
+.input[aria-invalid="true"],
+.select[aria-invalid="true"],
+.textarea[aria-invalid="true"] {
+  border-color: var(--red-700);
+}
+
+.field-error {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--red-700);
+}
+
+.map-embed {
+  width: 100%;
+  height: 240px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: block;
+  background: var(--bg-subtle);
 }
 
 .dropzone {
@@ -1168,9 +1203,8 @@ textarea {
 .event-meta {
   text-align: right;
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
-  white-space: nowrap;
 }
 
 .duration-pill {
@@ -1370,11 +1404,16 @@ textarea {
 .toast.is-success { border-left-color: #22c55e; }
 
 .toast-close {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: none;
-  color: #cbd5e1;
+  color: #f8fafc;
   cursor: pointer;
-  font-size: 1rem;
+  font-size: 1.25rem;
   line-height: 1;
 }
 

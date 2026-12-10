@@ -307,10 +307,10 @@
   }
 
   function SkeletonCards(count = 6) {
-    return `<div class="cards-grid">${Array.from({ length: count })
+    return `<div class="cards-grid" role="status" aria-label="Loading items"><span class="sr-only">Loading items...</span>${Array.from({ length: count })
       .map(
         () => `
-        <div class="card" style="overflow:hidden">
+        <div class="card" style="overflow:hidden" aria-hidden="true">
           <div class="skeleton" style="height:175px;border-radius:0"></div>
           <div style="padding:1rem;display:grid;gap:0.65rem">
             <div class="skeleton" style="height:18px;width:72%"></div>
@@ -323,10 +323,10 @@
   }
 
   function SkeletonRows(count = 4) {
-    return `<div class="timeline-list">${Array.from({ length: count })
+    return `<div class="timeline-list" role="status" aria-label="Loading activity"><span class="sr-only">Loading activity...</span>${Array.from({ length: count })
       .map(
         () => `
-        <div class="card card-pad" style="display:grid;gap:0.5rem">
+        <div class="card card-pad" style="display:grid;gap:0.5rem" aria-hidden="true">
           <div class="skeleton" style="height:16px;width:45%"></div>
           <div class="skeleton" style="height:14px;width:85%"></div>
         </div>`
@@ -334,7 +334,8 @@
       .join("")}</div>`;
   }
 
-  function EmptyState({ title, body, actionHref = "", actionLabel = "", actionId = "" }) {
+  function EmptyState({ title, body, actionHref = "", actionLabel = "", actionId = "", headingTag = "h2" }) {
+    const tag = headingTag === "h3" ? "h3" : "h2";
     const actionHtml = actionHref
       ? `<a href="${escapeHtml(actionHref)}" class="btn btn-amber" style="margin-top:1rem">${escapeHtml(actionLabel)}</a>`
       : actionId
@@ -343,11 +344,47 @@
     return `
       <div class="empty-state">
         <div>${iconSvg("search")}</div>
-        <h3>${escapeHtml(title)}</h3>
+        <${tag}>${escapeHtml(title)}</${tag}>
         <p style="margin:0 auto;max-width:48ch">${escapeHtml(body)}</p>
         ${actionHtml}
       </div>
     `;
+  }
+
+  function setBusy(el, busy) {
+    if (!el) return;
+    el.setAttribute("aria-busy", busy ? "true" : "false");
+  }
+
+  function setFieldError(inputEl, message) {
+    if (!inputEl) return;
+    const errId = `${inputEl.id}-error`;
+    let errEl = document.getElementById(errId);
+    if (!errEl) {
+      errEl = document.createElement("p");
+      errEl.id = errId;
+      errEl.className = "field-error";
+      errEl.setAttribute("aria-live", "polite");
+      inputEl.insertAdjacentElement("afterend", errEl);
+    }
+    if (message) {
+      inputEl.setAttribute("aria-invalid", "true");
+      inputEl.setAttribute("aria-describedby", errId);
+      errEl.textContent = message;
+      errEl.hidden = false;
+    } else {
+      inputEl.removeAttribute("aria-invalid");
+      if (inputEl.getAttribute("aria-describedby") === errId) {
+        inputEl.removeAttribute("aria-describedby");
+      }
+      errEl.textContent = "";
+      errEl.hidden = true;
+    }
+  }
+
+  function clearFormErrors(formEl) {
+    if (!formEl) return;
+    formEl.querySelectorAll("[aria-invalid='true']").forEach((el) => setFieldError(el, ""));
   }
 
   const Toast = {
@@ -378,6 +415,11 @@
       const root = document.getElementById("modal-root");
       if (!root) return;
       const previousFocus = document.activeElement;
+      const bgLandmarks = Array.from(
+        document.querySelectorAll("header.site-header, main.main-content, footer.site-footer")
+      );
+      bgLandmarks.forEach((el) => el.setAttribute("aria-hidden", "true"));
+
       root.innerHTML = `
         <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem">
@@ -390,10 +432,19 @@
       root.hidden = false;
       root.setAttribute("aria-hidden", "false");
 
+      const panel = root.querySelector(".modal-panel");
+      const getFocusable = () =>
+        Array.from(
+          panel.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+
       const close = () => {
         root.hidden = true;
         root.setAttribute("aria-hidden", "true");
         root.innerHTML = "";
+        bgLandmarks.forEach((el) => el.removeAttribute("aria-hidden"));
         document.removeEventListener("keydown", onKeyDown);
         if (previousFocus && typeof previousFocus.focus === "function") {
           previousFocus.focus();
@@ -401,7 +452,27 @@
       };
 
       const onKeyDown = (e) => {
-        if (e.key === "Escape") close();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          close();
+          return;
+        }
+        if (e.key === "Tab") {
+          const focusable = getFocusable();
+          if (!focusable.length) {
+            e.preventDefault();
+            return;
+          }
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       };
 
       document.addEventListener("keydown", onKeyDown);
@@ -440,6 +511,9 @@
     SkeletonCards,
     SkeletonRows,
     EmptyState,
+    setBusy,
+    setFieldError,
+    clearFormErrors,
     Toast,
     Modal
   };
