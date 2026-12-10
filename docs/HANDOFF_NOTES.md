@@ -1,20 +1,15 @@
-# Handoff Notes
+# Handoff Notes — Agent D (Tests, Seed, Docs, Infra)
 
-## Agent 0 — Foundation & Contract
+## Current Test Run Summary (`.\.venv\Scripts\python.exe -m pytest -v`)
+- **7 Passed:**
+  - All 6 tests in `tests/test_scoring.py` (`test_weights_sum_to_one`, `test_identical_items_score_above_0_9`, `test_category_mismatch_returns_zero`, `test_found_before_lost_beyond_two_hours_returns_zero`, `test_location_score_same_name_and_distance_decay`, `test_time_score_decays_over_days`).
+  - `tests/test_handoff.py::test_handoff_code_format`.
+- **8 Failed (blocked on Agent B routes/orchestrator):**
+  - `tests/test_privacy.py::test_public_endpoints_never_leak_private_data` — `POST /api/claims` returns `501 Not Implemented` (`{"detail": "Not implemented yet"}`).
+  - `tests/test_verification.py` (all 4 tests) — `POST /api/claims` returns `501 Not Implemented`.
+  - `tests/test_handoff.py::test_handoff_single_use_and_marks_both_items_returned` & `test_expired_handoff_code_rejected` — `POST /api/claims` returns `501 Not Implemented`.
+  - `tests/test_workflow.py::test_full_recovery_workflow_and_agent_event_timeline` — `POST /api/items` and `GET /api/items/{id}/matches` succeeded, then `POST /api/claims` returned `501 Not Implemented`.
 
-### Files Created / Updated
-- `app/__init__.py`, `app/services/__init__.py`, `app/agents/__init__.py`, `app/routes/__init__.py`, `tests/__init__.py`
-- `app/config.py`: `Settings` (`BaseSettings`) with `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.8-flash`), `GEMINI_EMBED_MODEL` (`gemini-embedding-001`), `DATABASE_URL` (`sqlite:///data/app.db`), `MEDIA_DIR` (`data/media`), matching/verification thresholds, and automatic `MOCK_MODE` resolution (auto-`True` when `GEMINI_API_KEY` is blank, or overridable via `MOCK_MODE=true`).
-- `app/db.py`: SQLAlchemy 2.x `engine`, `SessionLocal`, `Base`, `get_db()`, and `init_db()` (auto-creates `data/`, `MEDIA_DIR/private`, `MEDIA_DIR/public`, and all tables).
-- `app/models.py`: SQLAlchemy 2.x `Mapped[...]` models for `Item`, `Match` (unique on `lost_item_id`, `found_item_id`), `Claim`, `Notification`, and `AgentEvent` with indexes on `Item.type`, `Item.status`, `Item.category`, `Item.reporter_contact`, etc.
-- `app/schemas.py`: Pydantic v2 schemas (`ItemPublic`, `MatchOut`, `ItemReportResponse`, `ClaimCreateIn/Out`, `ClaimAnswersIn/Out`, `HandoffOut`, `NotificationOut`, `HandoffVerifyIn/Out`, `AgentEventOut`, `StatsOut`, `LocationOut`, `HealthOut`, `ErrorOut`, `OkOut`).
-- `app/main.py`: FastAPI entrypoint with CORS, lifespan calling `init_db()`, static mounts for `/static` and `/media/public`, `GET /health`, `GET /` serving `static/index.html`, and all 7 routers mounted.
-- `app/routes/{locations,items,claims,notifications,handoff,events,stats}.py`: endpoint signatures returning `501 Not Implemented` placeholders ready for Agents A and B.
-- `docs/CONTRACT.md`: complete API & inter-agent interface contract.
-- `requirements.txt`, `.gitignore`, `.env.example`, `static/index.html`.
-
-### Decisions for Agents A–D
-1. **Image Paths & Public URLs**: `Item.image_path` stores the private file path (`data/media/private/<uuid>.jpg`), while `Item.public_image_path` stores the public filename or path (`<uuid>.jpg` or `data/media/public/<uuid>.jpg`). `ItemPublic` derives `public_image_url = "/media/public/<filename>"` via a model validator and **never** includes `private_attrs`, `image_path`, `reporter_contact`, or embeddings.
-2. **Gemini Model Defaults**: Verified against live `google-genai` v1.15.0 and Gemini API model list: `gemini-3.8-flash` and `gemini-embedding-001`.
-3. **Config Caching in Tests**: `app.config.get_settings()` uses `@lru_cache(maxsize=1)`. If tests mutate environment variables at runtime, call `get_settings.cache_clear()` or monkeypatch `app.config.settings` attributes directly.
-4. **Endpoints in `claims.py`**: Added `GET /api/claims/{claim_id}/image` alongside `POST /api/claims` and `POST /api/claims/{claim_id}/answers` per the privacy rule in `AGENTS.md`.
+## Notes for Agent B
+1. Once `app/routes/claims.py`, `app/routes/handoff.py`, `app/routes/notifications.py`, `app/routes/events.py`, `app/routes/stats.py`, and `app/orchestrator.py` are implemented, re-run `.\.venv\Scripts\python.exe -m pytest -v` and `.\.venv\Scripts\python.exe seed.py`.
+2. Note on `test_handoff.py::test_expired_handoff_code_rejected`: `app/models.py` (`Claim`) does not currently define an explicit `handoff_expires_at` column; `test_handoff.py` falls back to setting `claim.created_at` 30 days in the past if `handoff_expires_at` / `expires_at` is absent. Ensure `HandoffAgent.redeem` / `/api/handoff/verify` rejects codes older than the configured TTL (e.g., 7 days or 24h from `created_at`).
