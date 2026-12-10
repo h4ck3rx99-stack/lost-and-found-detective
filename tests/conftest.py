@@ -1,4 +1,4 @@
-"""Pytest configuration and shared fixtures for Lost & Found Detective.
+"""Pytest configuration and shared fixtures for Backtrack.
 
 Forces MOCK MODE via environment variables and isolates every test with a
 fresh temporary SQLite database and temporary media directory.

@@ -1,4 +1,4 @@
-\# PROJECT: Lost \& Found Detective
+\# PROJECT: Backtrack (campus lost \& found)
 
 Hackathon: PromptWars x NIAT-SVYASA (Hack2skill). An AI ranks the submission by reading the public GitHub repo, so code clarity, README, tests and clear requirement coverage matter as much as features.
 

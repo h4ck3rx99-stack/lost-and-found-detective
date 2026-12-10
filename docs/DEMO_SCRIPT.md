@@ -1,4 +1,4 @@
-# 3-Minute Live Demo Script — Lost & Found Detective
+# 3-Minute Live Demo Script — Backtrack
 
 > **Prep:** Start the server with `python seed.py && uvicorn app.main:app --port 8000` (works in Mock Mode without an API key, or set `GEMINI_API_KEY` for live Gemini).
 

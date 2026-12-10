@@ -1,4 +1,4 @@
-"""Database seeder for Lost & Found Detective.
+"""Database seeder for Backtrack.
 
 Generates 12 illustrative item images (< 60 KB each) in ``seed_images/``,
 resets the SQLite database, and inserts 12 realistic campus items (5 true

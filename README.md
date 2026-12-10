@@ -1,4 +1,4 @@
-# Lost & Found Detective
+# Backtrack
 
 **Autonomous multi-agent Lost & Found platform that matches campus items across images, text, time, and location, verifies ownership with secret-attribute quizzes, and issues single-use QR handoff passes.**
 

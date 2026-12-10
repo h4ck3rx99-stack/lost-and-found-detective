@@ -1,4 +1,4 @@
-# Lost & Found Detective — API & Agent Contract
+# Backtrack — API & Agent Contract
 
 > **Single Source of Truth** for Agents A, B, C, and D.
 > All payloads are JSON unless explicitly noted (`multipart/form-data` for `POST /api/items`, binary image stream for `/media/public/{file}` and `/api/claims/{id}/image`).
@@ -42,7 +42,7 @@ Service liveness and configuration check.
 {
   "status": "ok",
   "mock_mode": true,
-  "app_name": "Lost & Found Detective",
+  "app_name": "Backtrack",
   "version": "0.1.0"
 }
 ```

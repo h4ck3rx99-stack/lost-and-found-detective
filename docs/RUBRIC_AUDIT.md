@@ -1,4 +1,4 @@
-# Rubric Audit — Lost & Found Detective
+# Rubric Audit — Backtrack
 
 Audit performed against the 7 official PromptWars judging parameters.
 

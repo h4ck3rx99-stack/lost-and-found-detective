@@ -1,1 +1,1 @@
-"""Lost & Found Detective application package."""
+"""Backtrack application package."""

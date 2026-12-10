@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Typed application settings for Lost & Found Detective."""
+    """Typed application settings for Backtrack."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -16,7 +16,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "Lost & Found Detective"
+    APP_NAME: str = "Backtrack"
     APP_VERSION: str = "0.1.0"
 
     GEMINI_API_KEY: str = ""

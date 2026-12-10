@@ -1,4 +1,4 @@
-"""Central agentic workflow orchestrator for Lost & Found Detective.
+"""Central agentic workflow orchestrator for Backtrack.
 
 Sequences all autonomous agents in one place with timing instrumentation and
 graceful error isolation:

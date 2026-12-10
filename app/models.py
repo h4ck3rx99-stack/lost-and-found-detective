@@ -1,4 +1,4 @@
-"""SQLAlchemy 2.x ORM models for Lost & Found Detective."""
+"""SQLAlchemy 2.x ORM models for Backtrack."""
 
 from datetime import datetime, timezone
 from typing import Any

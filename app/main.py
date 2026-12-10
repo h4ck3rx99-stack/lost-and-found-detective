@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint for Lost & Found Detective."""
+"""FastAPI application entrypoint for Backtrack."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

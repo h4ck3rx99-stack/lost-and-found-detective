@@ -1,5 +1,5 @@
 /**
- * Deterministic in-browser mock backend for Lost & Found Detective (?mock=1).
+ * Deterministic in-browser mock backend for Backtrack (?mock=1).
  * Mirrors docs/CONTRACT.md schemas, privacy rules, scoring formula, and workflows.
  */
 (function (global) {
@@ -533,7 +533,7 @@
       return {
         status: "ok",
         mock_mode: true,
-        app_name: "Lost & Found Detective",
+        app_name: "Backtrack",
         version: "0.1.0-mock"
       };
     },
