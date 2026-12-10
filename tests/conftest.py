@@ -63,6 +63,9 @@ def db_session(temp_db_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator
 
     # Ensure models are imported so Base.metadata has all tables.
     import app.models  # noqa: F401
+    from app.services.events import rate_limiter
+
+    rate_limiter.clear()
 
     if hasattr(app_db, "engine"):
         monkeypatch.setattr(app_db, "engine", engine)
