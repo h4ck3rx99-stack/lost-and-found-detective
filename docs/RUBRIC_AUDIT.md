@@ -25,9 +25,11 @@ Scores are deliberately conservative; every claim points at a file or a command 
 | **Testing** | 8.5 / 10 | 28 deterministic Mock-Mode tests: scoring/gates, privacy leaks, security, efficiency, verification, handoff, E2E workflow, a11y markup, health status. | No coverage report; no browser/JS tests. |
 | **Accessibility** | 7.5 / 10 | `lang`, skip link, single `<main>`, `aria-live` regions, labelled icon buttons, no positive `tabindex` (`tests/test_accessibility.py`). | No automated axe/contrast or focus-trap checks on JS-rendered modals. |
 | **Alignment** | 9 / 10 | Every clause covered: images, descriptions, timestamps, locations, autonomous matching, 3-question verification, notifications, QR handoff, orchestrated agent timeline. | Notifications are in-app only (no email/SMS). |
-| **Google Services** | 7.5 / 10 | Gemini (extraction, captions, `gemini-embedding-001`, grading, explanations), Cloud Run, Secret Manager, Cloud Build, Cloud Logging (structured JSON), Maps embed. | Free-tier Gemini quota makes the live demo run `degraded` most of the day; `/health` now says so honestly. |
+| **Google Services** | 8.5 / 10 | Live on Cloud Run (`asia-south1`) built by Cloud Build + Artifact Registry; `GEMINI_API_KEY` from Secret Manager; Gemini live in production (`/health` -> `gemini_status: live`; seeded pairs 0.84-0.97 with live extraction); structured Cloud Logging; Maps embed. | Gemini key is on the free tier (20 generate req/day/model), so heavy demo traffic degrades to the deterministic fallback. |
 
-**Overall:** ~8.0 / 10
+**Overall:** ~8.2 / 10
+
+Live URL: https://lost-and-found-detective-820048097204.asia-south1.run.app (verified: `/health`, `/`, `/docs`, `/api/items` (12 seeded), `/api/stats`, and a live `POST /api/items` producing Orchestrator/Intake/Matcher AgentEvents, all without auth).
 
 ## Fixes applied in this pass
 

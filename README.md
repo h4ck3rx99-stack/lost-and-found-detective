@@ -8,13 +8,8 @@
 ![Google Antigravity](https://img.shields.io/badge/Built%20with-Google%20Antigravity-EA4335)
 ![Google Cloud Run](https://img.shields.io/badge/Deploy-Cloud%20Run-4285F4?logo=googlecloud&logoColor=white)
 
-> **Live Demo:** _[Cloud Run URL Placeholder — deploy with `gcloud run deploy --source .`]_
-
-### Screenshots
-
-| Browse & Match Feed (Blurred Found Photos) | Ownership Quiz & QR Handoff Pass | Live Agent Activity Timeline |
-| :---: | :---: | :---: |
-| `![Browse Feed](docs/screenshots/browse_placeholder.png)` | `![Claim QR](docs/screenshots/claim_qr_placeholder.png)` | `![Agent Timeline](docs/screenshots/timeline_placeholder.png)` |
+> **Live demo:** https://lost-and-found-detective-820048097204.asia-south1.run.app
+> (API docs at [`/docs`](https://lost-and-found-detective-820048097204.asia-south1.run.app/docs), health at [`/health`](https://lost-and-found-detective-820048097204.asia-south1.run.app/health). Walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md))
 
 ---
 
@@ -86,13 +81,19 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 
 ### 7. Google Services
 
+See [Google Cloud & AI services used](#google-cloud--ai-services-used) below.
+
+---
+
+## Google Cloud & AI services used
+
 | Google Cloud / AI Service | Role in Architecture | Where Used |
 | :--- | :--- | :--- |
-| **Gemini API (`google-genai`)** | Vision captioning, structured `public_attrs`/`private_attrs` extraction, `gemini-embedding-001` vectors, answer grading, and match explanations | `app/services/gemini.py`, `app/config.py` |
-| **Google Cloud Run** | Serverless container hosting reading `$PORT` with auto-scaling | `Dockerfile`, `app/main.py` |
-| **Google Secret Manager** | Secure runtime injection of `GEMINI_API_KEY` into Cloud Run (`--set-secrets`) | `Dockerfile`, `app/config.py` |
-| **Cloud Logging (Structured JSON)** | Single-line JSON logs with `severity`, `agent`, `action`, `item_id`, `claim_id` | `app/services/events.py` (`_CloudJsonFormatter`) |
-| **Cloud Build** | Source-based container builds via `gcloud run deploy --source .` | `Dockerfile`, `.dockerignore` |
+| **Gemini API (`google-genai`)** | Vision captioning, structured `public_attrs`/`private_attrs` extraction, `gemini-embedding-001` vectors, answer grading, and match explanations; live status exposed as `gemini_status` on `/health` | `app/services/gemini.py`, `app/config.py` |
+| **Google Cloud Run** | Hosts the live demo (`asia-south1`, non-root container on `$PORT`, always-warm single instance) | `Dockerfile`, `app/main.py` |
+| **Google Secret Manager** | `GEMINI_API_KEY` injected at runtime with `--set-secrets`; never baked into the image or repo | `Dockerfile`, `app/config.py` |
+| **Cloud Logging (Structured JSON)** | Single-line JSON logs with `severity`, `agent`, `action`, `item_id`, `claim_id`, parsed natively by Cloud Logging | `app/services/events.py` (`_CloudJsonFormatter`) |
+| **Cloud Build + Artifact Registry** | Source-based container builds via `gcloud run deploy --source .`; image stored in Artifact Registry | `Dockerfile`, `.dockerignore` |
 | **Google Maps Embed** | Interactive campus location map embed on item detail views | `static/js/app.js` |
 | **Google Antigravity** | Parallel multi-agent engineering workflow (`Agent 0` + `A/B/C/D` under `docs/CONTRACT.md`) | `AGENTS.md`, `docs/CONTRACT.md` |
 
