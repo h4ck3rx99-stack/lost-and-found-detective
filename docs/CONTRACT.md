@@ -8,8 +8,11 @@
 
 ## 1. System Rules & Conventions
 
-### Identity (Scoped Demo Decision)
-- Users are identified by `name` + `contact` (campus email or phone string). No password/OAuth authentication is implemented; this is an intentional hackathon demo scope decision.
+### Identity (Google Sign-In)
+- When `GOOGLE_CLIENT_ID` is configured, personal endpoints require `Authorization: Bearer <Google ID token>`: `POST /api/items`, `GET /api/my/items`, `POST /api/claims`, `POST /api/claims/{id}/answers`, `GET /api/claims/{id}/image`, `GET /api/notifications`, `POST /api/notifications/{id}/read`. Missing/invalid tokens get `401`; acting on another account's claim gets `403`.
+- The verified Google email and name replace any `reporter_*` / `claimant_*` / `contact` values sent by the client.
+- When `GOOGLE_CLIENT_ID` is unset (local dev, Mock Mode, tests), the typed `name` + `contact` are used instead.
+- `GET /api/auth/config` -> `{google_sign_in: bool, google_client_id: str | null}`; `GET /api/auth/me` -> `{email, name, picture}` for the bearer token.
 
 ### Privacy Rules (Enforced & Tested)
 - `private_attrs`, raw `image_path` of items, `reporter_contact`, `claimant_contact` (outside personal views), raw embedding vectors (`image_emb`, `text_emb`), and `claim.answers` are **NEVER** returned by any public or list endpoint (`GET /api/items`, `GET /api/items/{id}`, `GET /api/items/{id}/matches`, `POST /api/items`, `POST /api/handoff/verify`).
@@ -64,7 +67,7 @@ Return the 12 standardized S-VYASA / NIAT campus spots.
 ---
 
 ### `POST /api/items`
-Report a new lost or found item. Saves optional photo, runs intake extraction & embeddings, runs matching, and notifies high-confidence matches.
+Report a new lost or found item. Saves the required photo, runs intake extraction & embeddings, runs matching, and notifies high-confidence matches.
 
 - **Content-Type**: `multipart/form-data`
 - **Form Fields**:
@@ -75,9 +78,9 @@ Report a new lost or found item. Saves optional photo, runs intake extraction & 
   - `lat` (float, optional): defaults from `CAMPUS_LOCATIONS` lookup when omitted
   - `lng` (float, optional): defaults from `CAMPUS_LOCATIONS` lookup when omitted
   - `occurred_at` (string, required): ISO-8601 datetime (e.g. `"2026-12-10T09:30:00Z"` or `"2026-12-10T09:30:00+05:30"`)
-  - `reporter_name` (string, required)
-  - `reporter_contact` (string, required): email or phone
-  - `image` (file, optional): JPEG, PNG, or WEBP up to 8 MB
+  - `reporter_name` (string): required unless signed in with Google (then taken from the token)
+  - `reporter_contact` (string): email or phone; required unless signed in with Google
+  - `image` (file, **required**): JPEG, PNG, or WEBP up to 8 MB; missing image -> `422`
 - **Response `201 Created`**:
 ```json
 {

@@ -120,6 +120,36 @@
     appEl.innerHTML = html;
   }
 
+  /**
+   * When Google sign-in is required and the user is signed out, replace the view with a
+   * sign-in prompt and return true; the view re-renders automatically after sign-in.
+   */
+  function renderSignInGate(eyebrow, title, body) {
+    const Auth = global.Auth;
+    if (!Auth || !Auth.isRequired() || Auth.user()) return false;
+    setViewHtml(`
+      <section class="page-section">
+        <div class="container" style="max-width:640px">
+          <div class="card card-pad signin-gate">
+            <span class="eyebrow">${escapeHtml(eyebrow)}</span>
+            <h1 class="page-title">${escapeHtml(title)}</h1>
+            <p class="page-lead">${escapeHtml(body)}</p>
+            <div id="signin-gate-btn" class="signin-gate-btn"></div>
+            <p class="form-hint">We only use your verified Google name and email to file reports and send you match alerts. Browsing case files never needs an account.</p>
+            <a href="#/browse" class="btn btn-outline btn-sm">Browse case files instead</a>
+          </div>
+        </div>
+      </section>
+    `);
+    Auth.renderButton(document.getElementById("signin-gate-btn"));
+    return true;
+  }
+
+  /** Readonly attribute for identity inputs that come from the signed-in Google account. */
+  function identityLock(remembered) {
+    return remembered.google ? 'readonly aria-readonly="true"' : "";
+  }
+
   /* ========================================================================
      1. Home / Dashboard View
      ======================================================================== */
@@ -282,6 +312,15 @@
      ======================================================================== */
   async function renderReport(type) {
     const isFound = type === "found";
+    if (
+      renderSignInGate(
+        isFound ? "Found Evidence Intake" : "Missing Property Report",
+        `Sign in to report a ${isFound ? "found" : "lost"} item`,
+        "Reports are tied to your verified Google account so match alerts reach you and nobody can file or claim in your name."
+      )
+    ) {
+      return null;
+    }
     const remembered = getRememberedUser();
 
     setViewHtml(`
@@ -345,24 +384,28 @@
                 <div class="form-field">
                   <label class="form-label" for="reporter-name">Your Name *</label>
                   <input id="reporter-name" name="reporter_name" class="input" type="text" required maxlength="120"
-                    value="${escapeHtml(remembered.name)}" placeholder="e.g., Diya Nair" />
+                    value="${escapeHtml(remembered.name)}" placeholder="e.g., Diya Nair" ${identityLock(remembered)} />
                 </div>
 
                 <div class="form-field">
                   <label class="form-label" for="reporter-contact">Campus Email or Phone *</label>
                   <input id="reporter-contact" name="reporter_contact" class="input" type="text" required maxlength="120"
-                    value="${escapeHtml(remembered.contact)}" placeholder="e.g., diya@svyasa.edu.in" />
-                  <span class="form-hint">Remembered locally for notifications and quick claims. Never shown publicly.</span>
+                    value="${escapeHtml(remembered.contact)}" placeholder="e.g., diya@svyasa.edu.in" ${identityLock(remembered)} />
+                  <span class="form-hint">${remembered.google ? "From your Google account. " : ""}Used for notifications; never shown publicly.</span>
                 </div>
 
                 <div class="form-field full">
-                  <label class="form-label" for="item-image">Photo (${isFound ? "Recommended — blurred publicly" : "Optional"})</label>
-                  <input id="item-image" name="image" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" tabindex="-1" />
+                  <label class="form-label" for="item-image">Photo *${isFound ? " (blurred publicly)" : ""}</label>
+                  <input id="item-image" name="image" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" tabindex="-1" required aria-required="true" />
+                  <input id="item-camera-input" class="sr-only" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" />
                   <div id="dropzone" class="dropzone">
                     <span class="dropzone-icon" aria-hidden="true">${iconSvg("upload")}</span>
                     <strong>Drag &amp; drop a photo here</strong>
-                    <button type="button" id="dropzone-browse-btn" class="btn btn-outline btn-sm">Choose photo</button>
-                    <span class="form-hint">JPEG, PNG or WEBP up to 8 MB</span>
+                    <div class="photo-actions">
+                      <button type="button" id="dropzone-camera-btn" class="btn btn-amber btn-sm">Take photo</button>
+                      <button type="button" id="dropzone-browse-btn" class="btn btn-outline btn-sm">Choose photo</button>
+                    </div>
+                    <span class="form-hint">A photo is required. JPEG, PNG or WEBP up to 8 MB.</span>
                   </div>
                   <div id="image-preview-wrap" class="preview-box" hidden>
                     <img id="image-preview-img" src="" alt="Selected item preview" />
@@ -406,13 +449,14 @@
     const clearBtn = document.getElementById("image-clear-btn");
     let selectedFile = null;
 
-    function handleFile(file) {
-      if (!file) return;
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    async function handleFile(rawFile) {
+      if (!rawFile) return;
+      if (!["image/jpeg", "image/png", "image/webp"].includes(rawFile.type)) {
         setFieldError(fileInput, "Please upload a JPEG, PNG, or WEBP image.");
         Toast.show("Please upload a JPEG, PNG, or WEBP image.", "error");
         return;
       }
+      const file = await downscaleImage(rawFile);
       if (file.size > 8 * 1024 * 1024) {
         setFieldError(fileInput, "Image exceeds the 8 MB limit.");
         Toast.show("Image exceeds the 8 MB limit.", "error");
@@ -430,6 +474,13 @@
 
     browsePhotoBtn.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", () => handleFile(fileInput.files[0]));
+
+    // Camera: live viewfinder via getUserMedia, falling back to the OS camera picker.
+    const cameraInput = document.getElementById("item-camera-input");
+    cameraInput.addEventListener("change", () => handleFile(cameraInput.files[0]));
+    document.getElementById("dropzone-camera-btn").addEventListener("click", () => {
+      openCameraCapture(handleFile, () => cameraInput.click());
+    });
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
       dropzone.classList.add("is-dragover");
@@ -471,6 +522,7 @@
       if (!occurredRaw) { setFieldError(occurredInput, "Please select the date and time."); firstInvalid = firstInvalid || occurredInput; }
       if (!reporterName) { setFieldError(nameEl, "Please enter your name."); firstInvalid = firstInvalid || nameEl; }
       if (!reporterContact) { setFieldError(contactEl, "Please enter your email or phone."); firstInvalid = firstInvalid || contactEl; }
+      if (!selectedFile) { setFieldError(fileInput, "Please add a photo of the item."); firstInvalid = firstInvalid || browsePhotoBtn; }
 
       if (firstInvalid) {
         firstInvalid.focus();
@@ -489,7 +541,7 @@
       fd.append("occurred_at", new Date(occurredRaw).toISOString());
       fd.append("reporter_name", reporterName);
       fd.append("reporter_contact", reporterContact);
-      if (selectedFile) fd.append("image", selectedFile);
+      fd.append("image", selectedFile);
 
       const workspace = document.getElementById("report-workspace");
       const steps = [
@@ -895,6 +947,15 @@
      5. Claim & Verify View
      ======================================================================== */
   async function renderClaim(foundItemId) {
+    if (
+      renderSignInGate(
+        "Ownership Verification",
+        `Sign in to claim ${formatCaseId(foundItemId)}`,
+        "Claims are tied to your verified Google account, so only you can answer the verification questions and collect the handoff pass."
+      )
+    ) {
+      return null;
+    }
     const remembered = getRememberedUser();
     setViewHtml(`
       <section class="page-section">
@@ -982,11 +1043,11 @@
         <div class="form-grid">
           <div class="form-field">
             <label class="form-label" for="claimant-name">Your Full Name *</label>
-            <input id="claimant-name" class="input" type="text" required value="${escapeHtml(remembered.name)}" placeholder="e.g., Diya Nair" />
+            <input id="claimant-name" class="input" type="text" required value="${escapeHtml(remembered.name)}" placeholder="e.g., Diya Nair" ${identityLock(remembered)} />
           </div>
           <div class="form-field">
             <label class="form-label" for="claimant-contact">Your Email or Phone *</label>
-            <input id="claimant-contact" class="input" type="text" required value="${escapeHtml(remembered.contact)}" placeholder="e.g., diya@svyasa.edu.in" />
+            <input id="claimant-contact" class="input" type="text" required value="${escapeHtml(remembered.contact)}" placeholder="e.g., diya@svyasa.edu.in" ${identityLock(remembered)} />
           </div>
           <div class="form-field full">
             <label class="form-label" for="claim-lost-link">Link one of your lost reports (Optional)</label>
@@ -1240,6 +1301,15 @@
      6. Notifications Inbox View
      ======================================================================== */
   async function renderNotifications() {
+    if (
+      renderSignInGate(
+        "Campus Inbox",
+        "Sign in to see your notifications",
+        "Your inbox holds match alerts, claim updates and handoff passes for your Google account."
+      )
+    ) {
+      return null;
+    }
     const remembered = getRememberedUser();
     setViewHtml(`
       <section class="page-section">
@@ -1255,7 +1325,7 @@
           <form id="notif-contact-form" class="card card-pad desk-form" style="margin-bottom:var(--s-5)">
             <div class="form-field">
               <label class="form-label" for="notif-contact-input">Active campus contact</label>
-              <input id="notif-contact-input" class="input" type="text" value="${escapeHtml(remembered.contact)}" placeholder="e.g., diya@svyasa.edu.in" />
+              <input id="notif-contact-input" class="input" type="text" value="${escapeHtml(remembered.contact)}" placeholder="e.g., diya@svyasa.edu.in" ${identityLock(remembered)} />
             </div>
             <button type="submit" class="btn btn-navy">Load inbox</button>
           </form>
@@ -1694,6 +1764,81 @@
   /* ========================================================================
      Router & Bootstrap
      ======================================================================== */
+  /**
+   * Shrink large photos in the browser (max 1600px, JPEG q0.85) before upload. The server
+   * resizes to 1024px anyway, so this only saves bandwidth and keeps uploads under proxy
+   * body limits. Returns the original file if it is already small or decoding fails.
+   */
+  async function downscaleImage(file, maxDim = 1600) {
+    if (file.size < 1.5 * 1024 * 1024 || typeof createImageBitmap !== "function") return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+      return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+    } catch (_err) {
+      return file;
+    }
+  }
+
+  /**
+   * Open a live camera viewfinder in a modal and hand the captured JPEG to `onPhoto`.
+   * Calls `fallback` (the OS camera/file picker) when the camera API is unavailable or denied.
+   */
+  async function openCameraCapture(onPhoto, fallback) {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      fallback();
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false
+      });
+    } catch (_err) {
+      Toast.show("Camera unavailable or permission denied. Opening the photo picker instead.", "error");
+      fallback();
+      return;
+    }
+    const stopStream = () => stream.getTracks().forEach((track) => track.stop());
+    Modal.open({
+      title: "Take a photo",
+      bodyHtml: `
+        <div class="camera-box">
+          <video id="camera-video" class="camera-video" autoplay playsinline muted aria-label="Live camera preview"></video>
+          <p class="form-hint">Center the item in good light. Unique marks help matching.</p>
+          <div class="photo-actions">
+            <button type="button" id="camera-shoot-btn" class="btn btn-amber">Capture</button>
+          </div>
+        </div>`,
+      onClose: stopStream,
+      onMount: ({ close, body }) => {
+        const video = body.querySelector("#camera-video");
+        video.srcObject = stream;
+        body.querySelector("#camera-shoot-btn").addEventListener("click", () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = video.videoWidth || 1280;
+          canvas.height = video.videoHeight || 960;
+          canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(
+            (blob) => {
+              if (blob) onPhoto(new File([blob], `camera-${Date.now()}.jpg`, { type: "image/jpeg" }));
+              close();
+            },
+            "image/jpeg",
+            0.9
+          );
+        });
+      }
+    });
+  }
+
   async function navigate() {
     if (typeof activeCleanup === "function") {
       try {
@@ -1777,10 +1922,16 @@
     }
 
     global.addEventListener("hashchange", navigate);
-    if (parseHash().path !== "/notifications") {
+    global.Auth.onChange(() => {
       refreshUnreadBadge();
-    }
-    navigate();
+      navigate();
+    });
+    global.Auth.init().finally(() => {
+      if (parseHash().path !== "/notifications") {
+        refreshUnreadBadge();
+      }
+      navigate();
+    });
   }
 
   document.addEventListener("DOMContentLoaded", init);

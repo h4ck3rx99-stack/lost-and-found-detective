@@ -39,6 +39,21 @@ class OkOut(BaseModel):
     ok: bool = True
 
 
+class AuthConfigOut(BaseModel):
+    """Public sign-in configuration for the frontend."""
+
+    google_sign_in: bool
+    google_client_id: str | None = None
+
+
+class AuthUserOut(BaseModel):
+    """The verified Google identity of the caller."""
+
+    email: str
+    name: str
+    picture: str = ""
+
+
 class LocationOut(BaseModel):
     """Campus location reference point."""
 
@@ -134,8 +149,8 @@ class ClaimCreateIn(BaseModel):
 
     found_item_id: int
     lost_item_id: int | None = None
-    claimant_name: str = Field(min_length=1, max_length=120)
-    claimant_contact: str = Field(min_length=1, max_length=120)
+    claimant_name: str | None = Field(default=None, max_length=120)
+    claimant_contact: str | None = Field(default=None, max_length=120)
 
 
 class ClaimCreateOut(BaseModel):

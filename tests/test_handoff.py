@@ -6,6 +6,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from tests.conftest import make_test_image_bytes
+
 
 def _setup_approved_claim(client: Any, db_session: Any) -> tuple[int, int, int, str]:
     """Create a lost+found pair, approve a claim, and return (lost_id, found_id, claim_id, code)."""
@@ -24,6 +26,7 @@ def _setup_approved_claim(client: Any, db_session: Any) -> tuple[int, int, int, 
             "reporter_name": "Kiran",
             "reporter_contact": "kiran@svyasa.edu.in",
         },
+        files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
     )
     assert lost_resp.status_code in (200, 201), lost_resp.text
     lost_id = lost_resp.json()["item"]["id"]
@@ -39,6 +42,7 @@ def _setup_approved_claim(client: Any, db_session: Any) -> tuple[int, int, int, 
             "reporter_name": "Meera",
             "reporter_contact": "meera@svyasa.edu.in",
         },
+        files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
     )
     assert found_resp.status_code in (200, 201), found_resp.text
     found_id = found_resp.json()["item"]["id"]

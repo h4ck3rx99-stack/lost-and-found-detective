@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.db import init_db
 from app.routes import (
+    auth,
     claims,
     events,
     handoff,
@@ -52,7 +53,7 @@ def create_app() -> FastAPI:
         allow_origins=["*"],
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Authorization"],
     )
 
     @application.middleware("http")
@@ -64,8 +65,12 @@ def create_app() -> FastAPI:
         response.headers.setdefault(
             "Referrer-Policy", "strict-origin-when-cross-origin"
         )
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(self), microphone=(), geolocation=()"
+        )
         return response
 
+    application.include_router(auth.router)
     application.include_router(locations.router)
     application.include_router(items.router)
     application.include_router(claims.router)

@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from tests.conftest import make_test_image_bytes
+
 
 def _create_found_item(client: Any, db_session: Any, contact: str = "finder@svyasa.edu.in") -> int:
     """Create a found item with deterministic private_attrs for verification tests."""
@@ -22,6 +24,7 @@ def _create_found_item(client: Any, db_session: Any, contact: str = "finder@svya
             "reporter_name": "Rohan",
             "reporter_contact": contact,
         },
+        files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
     )
     assert resp.status_code in (200, 201), resp.text
     item_id = resp.json()["item"]["id"]

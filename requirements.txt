@@ -8,3 +8,5 @@ google-genai==1.15.0
 pillow==11.2.1
 qrcode[pil]==8.2
 numpy==2.2.5
+google-auth==2.63.4
+requests==2.34.2

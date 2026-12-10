@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from tests.conftest import make_test_image_bytes
+
 
 def test_reading_items_and_matches_does_not_recall_embed(
     client: Any, monkeypatch: Any
@@ -14,11 +16,19 @@ def test_reading_items_and_matches_does_not_recall_embed(
 
     embed_calls = 0
     original_embed = gemini_service.embed_text
+    original_embed_batch = gemini_service.embed_texts
 
     def _counting_embed(text: str) -> list[float]:
         nonlocal embed_calls
         embed_calls += 1
         return original_embed(text)
+
+    def _counting_embed_batch(texts: list[str]) -> list[list[float]]:
+        nonlocal embed_calls
+        embed_calls += 1
+        return original_embed_batch(texts)
+
+    monkeypatch.setattr(gemini_service, "embed_texts", _counting_embed_batch)
 
     monkeypatch.setattr(gemini_service, "embed_text", _counting_embed)
 
@@ -34,6 +44,7 @@ def test_reading_items_and_matches_does_not_recall_embed(
             "reporter_name": "Tester",
             "reporter_contact": "eff@svyasa.edu.in",
         },
+        files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
     )
     assert r.status_code in (200, 201), r.text
     item_id = r.json()["item"]["id"]
@@ -67,6 +78,7 @@ def test_items_list_respects_limit_and_max_50(client: Any) -> None:
                 "reporter_name": "Tester",
                 "reporter_contact": f"page{idx}@svyasa.edu.in",
             },
+            files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
         )
         assert r.status_code in (200, 201)
 

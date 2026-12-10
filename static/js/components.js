@@ -58,6 +58,8 @@
   };
 
   function getRememberedUser() {
+    const googleUser = global.Auth && global.Auth.user();
+    if (googleUser) return { name: googleUser.name, contact: googleUser.email, google: true };
     return {
       name: safeStorage.get("lfd_reporter_name", ""),
       contact: safeStorage.get("lfd_reporter_contact", "")
@@ -458,7 +460,7 @@
   };
 
   const Modal = {
-    open({ title, bodyHtml, onMount }) {
+    open({ title, bodyHtml, onMount, onClose }) {
       const root = document.getElementById("modal-root");
       if (!root) return;
       const previousFocus = document.activeElement;
@@ -492,6 +494,7 @@
         root.setAttribute("aria-hidden", "true");
         root.innerHTML = "";
         bgLandmarks.forEach((el) => el.removeAttribute("aria-hidden"));
+        if (typeof onClose === "function") onClose();
         document.removeEventListener("keydown", onKeyDown);
         if (previousFocus && typeof previousFocus.focus === "function") {
           previousFocus.focus();

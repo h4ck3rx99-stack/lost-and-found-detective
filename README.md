@@ -8,8 +8,10 @@
 ![Google Antigravity](https://img.shields.io/badge/Built%20with-Google%20Antigravity-EA4335)
 ![Google Cloud Run](https://img.shields.io/badge/Deploy-Cloud%20Run-4285F4?logo=googlecloud&logoColor=white)
 
-> **Live demo:** https://lost-and-found-detective-820048097204.asia-south1.run.app
-> (API docs at [`/docs`](https://lost-and-found-detective-820048097204.asia-south1.run.app/docs), health at [`/health`](https://lost-and-found-detective-820048097204.asia-south1.run.app/health). Walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md))
+> **Live demo:** https://lost-and-found-detective-nine.vercel.app
+> Frontend on **Vercel**, proxying `/api`, `/media`, `/health` and `/docs` to the backend on **Google Cloud Run** (https://lost-and-found-detective-820048097204.asia-south1.run.app).
+> API docs at [`/docs`](https://lost-and-found-detective-nine.vercel.app/docs), health at [`/health`](https://lost-and-found-detective-nine.vercel.app/health). Walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+> Browsing is public; reporting, claiming and the inbox use **Sign in with Google**.
 
 ---
 
@@ -37,7 +39,7 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 
 | Problem Statement Requirement | How It Is Implemented | Exact File Path |
 | :--- | :--- | :--- |
-| **Images** | Uploads resized/compressed via Pillow (`max 1024px`, JPEG q80); `found` images blurred & watermarked for public display; Gemini generates visual captions & embeddings. | `app/services/images.py`, `app/services/gemini.py` |
+| **Images** | Every report requires a photo, uploaded or taken live with the in-browser camera (`getUserMedia`, falling back to the phone camera picker) and downscaled client-side; the server re-validates, resizes and compresses via Pillow (`max 1024px`, JPEG q80); `found` images blurred & watermarked for public display; Gemini generates visual captions & embeddings. | `app/services/images.py`, `app/services/gemini.py` |
 | **Descriptions** | `IntakeAgent` extracts structured `public_attrs` vs. secret `private_attrs` and computes `text_emb` over title, description, and public attributes. | `app/agents/intake.py`, `app/services/gemini.py` |
 | **Timestamps** | Hard gate rejects `found` items reported >2 hours before `lost`; `time_score` decays exponentially over days (`exp(-days / 7)`). | `app/agents/matcher.py` |
 | **Locations** | 12 standardized S-VYASA / NIAT campus coordinates; `location_score` returns `1.0` for same spot or `exp(-distance_km / 0.5)` via Haversine distance. | `app/services/geo.py`, `app/routes/locations.py` |
@@ -56,6 +58,7 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 - **Contract-driven design:** Single source of truth in `docs/CONTRACT.md` with type hints and docstrings on all public classes and functions.
 
 ### 2. Security
+- **Google Sign-In (verified server-side):** `app/services/auth.py` verifies Google ID tokens (signature, audience, expiry, `email_verified`) with `google-auth`; the verified email is the only identity used to report, claim, answer, view the unblurred photo, or read an inbox, so nobody can act as someone else's contact. Browsing stays public.
 - **Zero-leak privacy boundary:** `ItemPublic` (`app/schemas.py`) excludes `private_attrs`, `image_path`, `reporter_contact`, and embeddings; `app/services/images.py` blurs and watermarks `found` photos; `/api/claims/{id}/image` gates the original photo behind `Claim.status == "approved"` (`app/routes/claims.py`).
 - **Upload & input hardening:** `app/services/images.py` validates true JPEG/PNG/WEBP magic bytes, enforces an `8 MB` cap, and strips all EXIF/GPS metadata; `app/routes/items.py` sanitizes HTML/script markup and enforces length bounds.
 - **Anti-fraud & rate limiting:** `app/services/events.py` (`SlidingWindowRateLimiter`) enforces `429` rate limits on `POST /api/claims/{id}/answers` (`app/routes/claims.py`) and `POST /api/handoff/verify` (`app/routes/handoff.py`), while `VerifierAgent` (`app/agents/verifier.py`) enforces 3-attempt lockouts, self-claim blocks, and multi-claimant flagging.
@@ -65,12 +68,12 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 - **Bounded queries & image compression:** `app/routes/items.py` caps pagination at `MAX_PAGE_LIMIT = 50`; `app/routes/events.py` caps event queries at `200`; `app/services/images.py` resizes uploads to `<= 1024px` JPEG q80.
 
 ### 4. Testing
-- **28 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
+- **34 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
   - `tests/test_scoring.py` (6 tests): formula weights, gates, geo & time decay.
   - `tests/test_privacy.py` (1 thorough test): sentinel leak checks across all public endpoints.
   - `tests/test_security.py` (7 tests): magic bytes, 8 MB limit, EXIF/GPS stripping, `429` rate limits, handoff alphabet, XSS/length sanitization, zero-leak API key/contact checks.
   - `tests/test_efficiency.py` (3 tests): embedding call caching, item limit `<= 50`, event cap `<= 200`.
-  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit), `tests/test_health.py` (2 tests: honest `live`/`degraded`/`mock` Gemini status).
+  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit), `tests/test_health.py` (2 tests: honest `live`/`degraded`/`mock` Gemini status), `tests/test_auth.py` (6 tests: required photo, sign-in enforcement, forged/unverified tokens, identity override, claim ownership).
 
 ### 5. Accessibility
 - **Semantic HTML & ARIA:** `static/index.html` declares `<html lang="en">`, a skip link (`#main-content`), a single `<main>` landmark, `aria-live="polite"` regions (`#nav-unread-badge`, `#toast-root`), `aria-label` on icon-only buttons, and zero positive `tabindex` values—verified by `tests/test_accessibility.py`.
@@ -94,6 +97,7 @@ See [Google Cloud & AI services used](#google-cloud--ai-services-used) below.
 | **Google Secret Manager** | `GEMINI_API_KEY` injected at runtime with `--set-secrets`; never baked into the image or repo | `Dockerfile`, `app/config.py` |
 | **Cloud Logging (Structured JSON)** | Single-line JSON logs with `severity`, `agent`, `action`, `item_id`, `claim_id`, parsed natively by Cloud Logging | `app/services/events.py` (`_CloudJsonFormatter`) |
 | **Cloud Build + Artifact Registry** | Source-based container builds via `gcloud run deploy --source .`; image stored in Artifact Registry | `Dockerfile`, `.dockerignore` |
+| **Google Identity Services (Sign in with Google)** | Official Google button + ID tokens in the browser; tokens verified on the server with `google-auth` | `static/js/auth.js`, `app/services/auth.py`, `app/routes/auth.py` |
 | **Google Maps Embed** | Interactive campus location map embed on item detail views | `static/js/app.js` |
 | **Google Antigravity** | Parallel multi-agent engineering workflow (`Agent 0` + `A/B/C/D` under `docs/CONTRACT.md`) | `AGENTS.md`, `docs/CONTRACT.md` |
 
@@ -235,6 +239,7 @@ Open `http://localhost:8000` in your browser. No `GEMINI_API_KEY` is required—
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | `""` | Google Gemini API key; if empty, `MOCK_MODE` auto-enables |
+| `GOOGLE_CLIENT_ID` | `""` | OAuth 2.0 Web client ID; when set, Google Sign-In is required to report, claim and read the inbox |
 | `MOCK_MODE` | Auto (`true` if no key) | Force deterministic offline AI responses (`true` / `false`) |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model used for vision, extraction, grading, and explanations |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Gemini embedding model for semantic similarity |
@@ -269,13 +274,23 @@ gcloud run deploy lost-and-found-detective \
 
 - The container runs as a non-root user, listens on `$PORT`, and runs `python seed.py --if-empty` on boot so a fresh instance always has the demo campus data.
 - `--max-instances 1` is deliberate: SQLite lives on the instance, so a single always-warm instance keeps every visitor on the same data. Swapping `DATABASE_URL` to Cloud SQL lifts this limit.
+- Add `--set-env-vars GOOGLE_CLIENT_ID=<client-id>.apps.googleusercontent.com` to turn on Google Sign-In (the client ID is public; list the Vercel, Cloud Run and `http://localhost:8000` origins as Authorized JavaScript origins).
 - `GET /health` reports `gemini_status`: `live` (Gemini calls succeeding), `degraded` (key set but the last call fell back, e.g. quota exhausted), or `mock` (no key).
+
+### Deploy the frontend to Vercel
+
+`vercel.json` serves `static/` and rewrites `/api/*`, `/media/*`, `/health`, `/docs` and `/openapi.json` to the Cloud Run service, so the browser sees a single origin (no CORS) and the Gemini key never leaves Google Cloud. Photos are downscaled in the browser before upload to stay under proxy body limits.
+
+```bash
+vercel deploy --prod
+```
 
 ---
 
 ## Limitations & Future Work
 
-- **Demo Identity:** Users are currently identified by `name` + `contact` without OAuth/SSO; campus Google Workspace SSO is planned for production.
+- **Identity:** Google Sign-In is required in production. When `GOOGLE_CLIENT_ID` is unset (local dev, offline Mock Mode, tests) the app falls back to typed name + contact so it still runs end to end without Google. Restricting sign-in to the campus Google Workspace domain is a one-line `hd` check.
+- **Hosting split:** Vercel serves the static frontend and proxies the API to a single Cloud Run instance, so data lives in one SQLite database; Cloud SQL would allow horizontal scaling.
 - **In-App Notifications:** Notifications are persisted in SQLite and polled by the UI; future versions will integrate SMTP email and WhatsApp Business webhooks.
 - **Native Multimodal Embeddings:** `image_emb` currently embeds Gemini's structured visual caption; future work can swap in direct image-text multimodal embeddings (e.g., CLIP / multimodal embedding API).
 - **Multi-Campus Support:** Campus locations are currently scoped to S-VYASA / NIAT Bengaluru (`12` spots) and can be tenant-partitioned per university.

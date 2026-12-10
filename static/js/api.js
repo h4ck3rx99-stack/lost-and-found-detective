@@ -14,8 +14,15 @@
     }
   }
 
+  /** Merge the Google ID token (when signed in) into request headers. */
+  function withAuth(options = {}) {
+    const token = global.Auth && global.Auth.token();
+    if (!token) return options;
+    return { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` } };
+  }
+
   async function request(path, options = {}) {
-    const res = await fetch(path, options);
+    const res = await fetch(path, withAuth(options));
     const contentType = res.headers.get("content-type") || "";
     let payload = null;
     if (contentType.includes("application/json")) {
@@ -105,7 +112,7 @@
 
     async getClaimImageSrc(claimId) {
       if (isMockMode()) return global.MockAPI.getClaimImageSrc(claimId);
-      const res = await fetch(`/api/claims/${encodeURIComponent(claimId)}/image`);
+      const res = await fetch(`/api/claims/${encodeURIComponent(claimId)}/image`, withAuth());
       if (!res.ok) {
         const errPayload = await res.json().catch(() => null);
         throw new Error((errPayload && errPayload.detail) || `Failed to load verified image (${res.status})`);

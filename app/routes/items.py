@@ -24,6 +24,7 @@ from app.agents.matcher import MatcherAgent
 from app.db import get_db
 from app.models import Item, Match
 from app.schemas import ItemPublic, ItemReportResponse, MatchOut
+from app.services.auth import GoogleUser, current_google_user, resolve_identity
 from app.services.gemini import get_structured_logger, sanitize_plain_text
 from app.services.geo import resolve_coordinates
 from app.services.images import save_item_images
@@ -143,12 +144,17 @@ async def report_item(
     lat: float | None = Form(None),
     lng: float | None = Form(None),
     occurred_at: str = Form(...),
-    reporter_name: str = Form(...),
-    reporter_contact: str = Form(...),
-    image: UploadFile | None = File(None),
+    image: UploadFile = File(..., description="Required photo of the item (JPEG/PNG/WEBP)."),
+    reporter_name: str | None = Form(None),
+    reporter_contact: str | None = Form(None),
     db: Session = Depends(get_db),
+    user: GoogleUser | None = Depends(current_google_user),
 ) -> ItemReportResponse:
-    """Report a lost or found item, persist media, run intake/matching, and return matches."""
+    """Report a lost or found item, persist media, run intake/matching, and return matches.
+
+    With Google Sign-In enabled the reporter identity comes from the verified token.
+    """
+    reporter_name, reporter_contact = resolve_identity(user, reporter_name, reporter_contact)
     item_type = _sanitize_input(type, field_name="type", max_len=16).lower()
     if item_type not in ("lost", "found"):
         raise HTTPException(
@@ -186,18 +192,19 @@ async def report_item(
 
     occurred_dt = _parse_occurred_at(occurred_at)
 
-    image_bytes: bytes | None = None
-    private_path: str | None = None
-    public_path: str | None = None
-    if image is not None and image.filename:
-        image_bytes = await image.read()
-        try:
-            private_path, public_path = save_item_images(image_bytes, item_type=item_type)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=str(exc),
-            ) from exc
+    image_bytes = await image.read()
+    if not image_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A photo of the item is required.",
+        )
+    try:
+        private_path, public_path = save_item_images(image_bytes, item_type=item_type)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
     item = Item(
         type=item_type,
@@ -359,14 +366,17 @@ def get_item_matches(
 
 @router.get("/my/items", response_model=list[ItemPublic])
 def list_my_items(
-    contact: str = Query(..., min_length=1),
+    contact: str | None = Query(None, max_length=CONTACT_MAX_LEN),
     limit: int = Query(MAX_PAGE_LIMIT, ge=1, le=MAX_PAGE_LIMIT),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
+    user: GoogleUser | None = Depends(current_google_user),
 ) -> list[ItemPublic]:
-    """List paginated public-safe items reported by the specified contact identifier."""
-    clean_contact = _sanitize_input(
-        contact, field_name="contact", max_len=CONTACT_MAX_LEN
+    """List the caller's own items (the signed-in Google email, else the `contact` query)."""
+    clean_contact = (
+        user.email
+        if user is not None
+        else _sanitize_input(contact or "", field_name="contact", max_len=CONTACT_MAX_LEN)
     )
 
     items = (

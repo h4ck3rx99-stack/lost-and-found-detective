@@ -22,6 +22,7 @@ from app.schemas import (
     ClaimCreateOut,
     HandoffOut,
 )
+from app.services.auth import GoogleUser, current_google_user, resolve_identity
 from app.services.events import enforce_rate_limit
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,9 @@ class ValidatedClaimCreateIn(ClaimCreateIn):
 
     @field_validator("claimant_name", "claimant_contact")
     @classmethod
-    def _strip_non_blank(cls, value: str) -> str:
+    def _strip_non_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("Field must not be blank.")
@@ -70,6 +73,20 @@ class ValidatedClaimAnswersIn(ClaimAnswersIn):
         return cleaned
 
 
+def _require_claim_owner(db: Session, claim_id: int, user: GoogleUser | None) -> None:
+    """When signed in with Google, only the claimant may act on their claim (403 otherwise)."""
+    if user is None:
+        return
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
+    if (claim.claimant_contact or "").strip().lower() != user.email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This claim belongs to a different account.",
+        )
+
+
 def _extract_client_ip(request: Request) -> str:
     """Resolve client IP from X-Forwarded-For or socket peer address."""
     forwarded = request.headers.get("x-forwarded-for", "").strip()
@@ -84,14 +101,18 @@ def _extract_client_ip(request: Request) -> str:
 def create_claim(
     payload: ValidatedClaimCreateIn,
     db: Annotated[Session, Depends(get_db)],
+    user: Annotated[GoogleUser | None, Depends(current_google_user)],
 ) -> ClaimCreateOut:
     """Initiate an ownership claim on a found item and generate 3 questions."""
+    claimant_name, claimant_contact = resolve_identity(
+        user, payload.claimant_name, payload.claimant_contact
+    )
     try:
         claim = Orchestrator.on_claim_started(
             db=db,
             found_item_id=payload.found_item_id,
-            claimant_name=payload.claimant_name,
-            claimant_contact=payload.claimant_contact,
+            claimant_name=claimant_name,
+            claimant_contact=claimant_contact,
             lost_item_id=payload.lost_item_id,
         )
     except VerificationError as exc:
@@ -111,8 +132,10 @@ def submit_claim_answers(
     payload: ValidatedClaimAnswersIn,
     request: Request,
     db: Annotated[Session, Depends(get_db)],
+    user: Annotated[GoogleUser | None, Depends(current_google_user)],
 ) -> ClaimAnswersOut:
     """Grade claim verification answers and issue handoff code on approval."""
+    _require_claim_owner(db, claim_id, user)
     client_ip = _extract_client_ip(request)
     for key, limit in (
         (f"answers:claim:{claim_id}", _ANSWER_RATE_LIMIT_PER_CLAIM),
@@ -166,8 +189,10 @@ def submit_claim_answers(
 def get_verified_claim_image(
     claim_id: Annotated[int, Path(ge=1)],
     db: Annotated[Session, Depends(get_db)],
+    user: Annotated[GoogleUser | None, Depends(current_google_user)],
 ) -> FileResponse:
     """Serve the unblurred original item image only after claim approval."""
+    _require_claim_owner(db, claim_id, user)
     claim = (
         db.query(Claim)
         .options(selectinload(Claim.found_item))

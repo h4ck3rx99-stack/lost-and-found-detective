@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.8-flash"
     GEMINI_EMBED_MODEL: str = "gemini-embedding-001"
 
+    # OAuth 2.0 Web client ID; when set, Google Sign-In is required for personal actions.
+    GOOGLE_CLIENT_ID: str = ""
+
     DATABASE_URL: str = "sqlite:///data/app.db"
     MEDIA_DIR: str = "data/media"
 

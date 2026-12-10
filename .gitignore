@@ -12,3 +12,6 @@ node_modules/
 .ruff_cache/
 raw_photos/
 *.log
+.vercel/
+
+.vercel

@@ -119,6 +119,7 @@ def test_claim_answers_and_handoff_rate_limit_429(
             "reporter_name": "Guard",
             "reporter_contact": "guard.rl@svyasa.edu.in",
         },
+        files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
     )
     assert found_resp.status_code in (200, 201)
     found_id = found_resp.json()["item"]["id"]
@@ -185,6 +186,7 @@ def test_oversized_and_html_text_inputs_sanitized_or_rejected(client: Any) -> No
             "reporter_name": "<b>User</b>",
             "reporter_contact": "xss@svyasa.edu.in",
         },
+        files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
     )
     assert xss_resp.status_code in (200, 201, 400, 422), xss_resp.text
     if xss_resp.status_code in (200, 201):
@@ -203,6 +205,7 @@ def test_oversized_and_html_text_inputs_sanitized_or_rejected(client: Any) -> No
             "reporter_name": "Tester",
             "reporter_contact": "long@svyasa.edu.in",
         },
+        files={"image": ("item.jpg", make_test_image_bytes(), "image/jpeg")},
     )
     assert oversized_resp.status_code in (400, 422), oversized_resp.text
 
