@@ -146,3 +146,18 @@ def test_route_has_no_wcag_violations(live_server: str, browser_page: Any, route
     ]
     assert not violations, f"{route} accessibility violations:\n" + "\n".join(summary)
     assert not browser_page.csp_errors, f"{route} CSP blocked resources: {browser_page.csp_errors}"
+
+
+def test_rapid_navigation_has_no_page_errors(live_server: str, browser_page: Any) -> None:
+    """Leaving a view while it is still loading must not throw or leave the wrong view."""
+    errors: list[str] = []
+    browser_page.on("pageerror", lambda exc: errors.append(str(exc)))
+    browser_page.goto(f"{live_server}/#/")
+    browser_page.wait_for_selector("#app h1")
+    for route in [*ROUTES, "#/browse", "#/items/2", "#/browse", "#/activity"]:
+        browser_page.evaluate("(hash) => { window.location.hash = hash; }", route)
+    browser_page.wait_for_load_state("networkidle")
+    browser_page.wait_for_selector("#activity-filters")
+    browser_page.wait_for_timeout(500)
+    assert not errors, f"page errors during rapid navigation: {errors}"
+    assert "activity" in browser_page.inner_text("#app h1").lower()

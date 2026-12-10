@@ -73,12 +73,12 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 - **Bounded queries & image compression:** `app/routes/items.py` caps pagination at `MAX_PAGE_LIMIT = 50`; `app/routes/events.py` caps event queries at `200`; `app/services/images.py` resizes uploads to `<= 1024px` JPEG q80.
 
 ### 4. Testing
-- **45 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
+- **46 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
   - `tests/test_scoring.py` (6 tests): formula weights, gates, geo & time decay.
   - `tests/test_privacy.py` (1 thorough test): sentinel leak checks across all public endpoints.
   - `tests/test_security.py` (7 tests): magic bytes, 8 MB limit, EXIF/GPS stripping, `429` rate limits, handoff alphabet, XSS/length sanitization, zero-leak API key/contact checks.
   - `tests/test_efficiency.py` (3 tests): embedding call caching, item limit `<= 50`, event cap `<= 200`.
-  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit), `tests/test_health.py` (2 tests: honest `live`/`degraded`/`mock` Gemini status), `tests/test_auth.py` (6 tests: required photo, sign-in enforcement, forged/unverified tokens, identity override, claim ownership), `tests/test_a11y_browser.py` (10 tests: axe-core WCAG 2.1 A/AA audit of every rendered route in headless Chromium, which also fails on any CSP-blocked resource).
+  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit), `tests/test_health.py` (2 tests: honest `live`/`degraded`/`mock` Gemini status), `tests/test_auth.py` (6 tests: required photo, sign-in enforcement, forged/unverified tokens, identity override, claim ownership), `tests/test_a11y_browser.py` (11 tests: axe-core WCAG 2.1 A/AA audit of every rendered route in headless Chromium, which also fails on any CSP-blocked resource, plus a rapid-navigation regression test).
 
 ### 5. Accessibility
 - **Automated WCAG 2.1 AA audit in a real browser:** `tests/test_a11y_browser.py` boots the app, seeds data, and runs axe-core (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) on all 10 JS-rendered routes (dashboard, browse, both report forms, item details, claim, inbox, security desk, agent activity): **0 violations**. The audit caught and we fixed label-in-name mismatches (WCAG 2.5.3) and a duplicate tab stop on every case card.

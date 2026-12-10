@@ -91,6 +91,8 @@
       return;
     }
     setBusy(stage, false);
+    // The user may have navigated away while the item was loading.
+    if (!stage.isConnected) return null;
 
     if (foundItem.type !== "found") {
       stepsEl.hidden = true;

@@ -16,6 +16,7 @@
   const Views = global.Views;
 
   let activeCleanup = null;
+  let navigationSeq = 0;
 
   function updateActiveNav(path) {
     const links = document.querySelectorAll(".primary-nav .nav-link, .bottom-nav .nav-link");
@@ -55,57 +56,67 @@
   /* ========================================================================
      Router & Bootstrap
      ======================================================================== */
-  async function navigate() {
-    if (typeof activeCleanup === "function") {
-      try {
-        activeCleanup();
-      } catch (_err) {
-        // ignore cleanup errors
-      }
-      activeCleanup = null;
+  /** Render the view for `path`; resolves to that view's cleanup function, if any. */
+  function renderRoute(path, query) {
+    if (path === "/" || path === "") return Views.renderHome();
+    if (path === "/report/lost") return Views.renderReport("lost");
+    if (path === "/report/found") return Views.renderReport("found");
+    if (path === "/browse") return Views.renderBrowse();
+    if (/^\/items\/\d+$/.test(path)) return Views.renderItemDetail(path.split("/")[2]);
+    if (/^\/claim\/\d+$/.test(path)) return Views.renderClaim(path.split("/")[2]);
+    if (path === "/notifications") return Views.renderNotifications();
+    if (path === "/desk") return Views.renderSecurityDesk();
+    if (path === "/activity") return Views.renderActivity(query);
+    setViewHtml(`
+      <section class="page-section">
+        <div class="container">
+          <h1 class="page-title">Case route not found</h1>
+          ${EmptyState({
+            title: "Unknown route",
+            body: `No view matches "${path}".`,
+            actionHref: "#/",
+            actionLabel: "Return to Dashboard",
+            headingTag: "h2"
+          })}
+        </div>
+      </section>
+    `);
+    return null;
+  }
+
+  function runCleanup(cleanup) {
+    if (typeof cleanup !== "function") return;
+    try {
+      cleanup();
+    } catch (_err) {
+      // a failing cleanup must not block navigation
     }
+  }
+
+  async function navigate() {
+    runCleanup(activeCleanup);
+    activeCleanup = null;
     closeMobileNav();
 
     const { path, query } = parseHash();
     updateActiveNav(path);
 
+    // Views render asynchronously. If the user navigates again before one finishes,
+    // that render is stale: its errors (from DOM it no longer owns) are ignored and
+    // its cleanup runs at once, so it can never replace the current view's cleanup.
+    const seq = ++navigationSeq;
     let cleanup = null;
-    if (path === "/" || path === "") {
-      cleanup = await Views.renderHome();
-    } else if (path === "/report/lost") {
-      cleanup = await Views.renderReport("lost");
-    } else if (path === "/report/found") {
-      cleanup = await Views.renderReport("found");
-    } else if (path === "/browse") {
-      cleanup = await Views.renderBrowse();
-    } else if (/^\/items\/\d+$/.test(path)) {
-      cleanup = await Views.renderItemDetail(path.split("/")[2]);
-    } else if (/^\/claim\/\d+$/.test(path)) {
-      cleanup = await Views.renderClaim(path.split("/")[2]);
-    } else if (path === "/notifications") {
-      cleanup = await Views.renderNotifications();
-    } else if (path === "/desk") {
-      cleanup = await Views.renderSecurityDesk();
-    } else if (path === "/activity") {
-      cleanup = await Views.renderActivity(query);
-    } else {
-      setViewHtml(`
-        <section class="page-section">
-          <div class="container">
-            <h1 class="page-title">Case route not found</h1>
-            ${EmptyState({
-              title: "Unknown route",
-              body: `No view matches "${path}".`,
-              actionHref: "#/",
-              actionLabel: "Return to Dashboard",
-              headingTag: "h2"
-            })}
-          </div>
-        </section>
-      `);
+    try {
+      cleanup = await renderRoute(path, query);
+    } catch (err) {
+      if (seq !== navigationSeq) return;
+      throw err;
     }
-
-    if (typeof cleanup === "function") activeCleanup = cleanup;
+    if (seq !== navigationSeq) {
+      runCleanup(cleanup);
+      return;
+    }
+    activeCleanup = typeof cleanup === "function" ? cleanup : null;
     global.scrollTo({ top: 0, behavior: "auto" });
   }
 

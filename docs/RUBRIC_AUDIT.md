@@ -9,7 +9,7 @@ Scores are deliberately conservative; every claim points at a file or a command 
 
 | Check | Result |
 | :--- | :--- |
-| `python -m pytest -v` | 45 passed (26 at audit start + health status, sign-in, required-photo, CSP and 10 axe-core browser audits) |
+| `python -m pytest -v` | 46 passed (26 at audit start + health status, sign-in, required-photo, CSP, 10 axe-core browser audits, rapid-navigation regression) |
 | `git branch -a` | only `main` (plus `origin/main`) |
 | Repo size | ~1 MB tracked; largest file `seed_images/decoy1.jpg` (77 KB) |
 | Secret scan (`AIza…`, `api_key=`, tracked `.env`) | clean; only a fake key in `tests/test_security.py` used for the leak test |
