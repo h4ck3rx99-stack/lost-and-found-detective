@@ -245,8 +245,10 @@ Open `http://localhost:8000` in your browser. No `GEMINI_API_KEY` is required—
 
 ```bash
 pytest -v          # Runs all unit, privacy, verification, handoff, and workflow tests in Mock Mode
-python seed.py     # Generates seed_images/, resets DB, seeds 12 campus items, prints match table
+python seed.py     # Resets DB, seeds 12 campus items from seed_images/, prints match table + pair/decoy checks
 ```
+
+**Photo credits:** the seed photos are free Unsplash photos; photographers and links are listed in [docs/CREDITS.md](docs/CREDITS.md).
 
 ### Deploy to Google Cloud Run (with Secret Manager)
 

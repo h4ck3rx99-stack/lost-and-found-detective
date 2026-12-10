@@ -1,8 +1,9 @@
 """Database seeder for Backtrack.
 
-Generates 12 illustrative item images (< 60 KB each) in ``seed_images/``,
-resets the SQLite database, and inserts 12 realistic campus items (5 true
-lost/found pairs + 2 decoys) through the real agentic orchestrator.
+Resets the SQLite database and reports 12 campus items (5 true lost/found
+pairs + 2 decoys) through the real agentic Orchestrator, using the stock
+photos in ``seed_images/`` (credits in ``docs/CREDITS.md``). Prints the match
+table and checks that every true pair scores >= 0.65 and every decoy < 0.50.
 """
 
 from __future__ import annotations
@@ -13,9 +14,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont
-
 SEED_IMAGES_DIR = Path(__file__).resolve().parent / "seed_images"
+
+PAIR_THRESHOLD = 0.65
+DECOY_CEILING = 0.50
 
 
 @dataclass(frozen=True)
@@ -28,336 +30,227 @@ class SeedItemSpec:
     description: str
     category: str
     location_name: str
-    lat: float
-    lng: float
     offset_hours: float
     reporter_name: str
     reporter_contact: str
     image_filename: str
-    bg_color: tuple[int, int, int]
-    shape_color: tuple[int, int, int]
-    shape_kind: str
-    label: str
 
 
 def _seed_specs() -> list[SeedItemSpec]:
-    """Return the 12 campus seed items: 5 true pairs + 2 decoys."""
+    """Return the 12 campus seed items: 5 true pairs + 2 decoys.
+
+    Found items are reported 1-3 days after the loss. Each found description
+    carries one identifying detail (lettering, barcode sticker, colour band,
+    written roll number, lining) that IntakeAgent stores in ``private_attrs``.
+    """
     return [
-        # Pair 1: Blue Milton bottle with a Pokémon sticker
+        # Pair 1: teal steel bottle, identified by white lettering down the side
         SeedItemSpec(
-            key="pair1_lost",
+            key="bottle_lost",
             item_type="lost",
-            title="Blue Milton Thermosteel Bottle",
+            title="Teal Steel Water Bottle",
             description=(
-                "1L blue Milton stainless steel water bottle with a yellow Pikachu "
-                "Pokemon sticker on the side. Left near Main Library 2nd floor."
+                "Teal blue insulated stainless steel water bottle with a silver "
+                "screw cap. White letters labeled vertically down the side. "
+                "Left it on a reading table in the Library."
             ),
             category="bottle",
-            location_name="Main Library",
-            lat=12.8910,
-            lng=77.5010,
-            offset_hours=-48.0,
+            location_name="Library",
+            offset_hours=-96.0,
             reporter_name="Aarav Sharma",
             reporter_contact="aarav.sharma@svyasa.edu.in",
-            image_filename="bottle_blue_lost.jpg",
-            bg_color=(230, 240, 255),
-            shape_color=(30, 100, 210),
-            shape_kind="bottle",
-            label="MILTON BLUE\n+ STICKER",
+            image_filename="bottle_lost.jpg",
         ),
         SeedItemSpec(
-            key="pair1_found",
+            key="bottle_found",
             item_type="found",
-            title="Blue Steel Water Bottle",
+            title="Teal Insulated Steel Bottle",
             description=(
-                "Found a blue insulated steel bottle with a cartoon Pokemon sticker "
-                "and a small dent near the base on a desk in Main Library."
+                "Found a teal blue stainless steel water bottle with a silver cap "
+                "on a Library reading table. White letters labeled vertically "
+                "down the side."
             ),
             category="bottle",
-            location_name="Main Library",
-            lat=12.8911,
-            lng=77.5011,
-            offset_hours=-46.5,
+            location_name="Library",
+            offset_hours=-72.0,
             reporter_name="Priya Nair",
             reporter_contact="priya.nair@svyasa.edu.in",
-            image_filename="bottle_blue_found.jpg",
-            bg_color=(225, 238, 252),
-            shape_color=(35, 105, 215),
-            shape_kind="bottle",
-            label="FOUND BOTTLE\nBLUE STEEL",
+            image_filename="bottle_found.jpg",
         ),
-        # Pair 2: ID card lanyard
+        # Pair 2: ID card in a grey holder, identified by a barcode sticker
         SeedItemSpec(
-            key="pair2_lost",
+            key="id_lost",
             item_type="lost",
-            title="NIAT Student ID Card on Navy Lanyard",
+            title="Student ID Card in Grey Holder",
             description=(
-                "College ID card inside a clear plastic sleeve attached to a navy "
-                "blue NIAT lanyard with a silver metal clip."
+                "NIAT student ID card in a grey plastic badge holder on a thin light "
+                "grey lanyard. The card has a barcode sticker at the bottom."
             ),
             category="id_card",
-            location_name="Academic Block A",
-            lat=12.8922,
-            lng=77.5020,
-            offset_hours=-36.0,
+            location_name="Computer Lab 2",
+            offset_hours=-84.0,
             reporter_name="Diya Patel",
             reporter_contact="diya.patel@svyasa.edu.in",
-            image_filename="id_lanyard_lost.jpg",
-            bg_color=(235, 238, 248),
-            shape_color=(25, 45, 110),
-            shape_kind="card",
-            label="ID CARD\nNAVY LANYARD",
+            image_filename="id_lost.jpg",
         ),
         SeedItemSpec(
-            key="pair2_found",
+            key="id_found",
             item_type="found",
-            title="Student ID Card with Blue Lanyard",
+            title="ID Card Holder on Grey Lanyard",
             description=(
-                "Picked up a student ID card holder on a navy blue lanyard near "
-                "Academic Block A staircase."
+                "Picked up a student ID card in a grey plastic badge holder on a light "
+                "grey lanyard outside Computer Lab 2. Barcode sticker on the card."
             ),
             category="id_card",
-            location_name="Academic Block A",
-            lat=12.8923,
-            lng=77.5021,
-            offset_hours=-35.0,
+            location_name="Computer Lab 2",
+            offset_hours=-48.0,
             reporter_name="Karthik Rao",
             reporter_contact="karthik.rao@svyasa.edu.in",
-            image_filename="id_lanyard_found.jpg",
-            bg_color=(232, 236, 246),
-            shape_color=(28, 50, 115),
-            shape_kind="card",
-            label="FOUND ID\nLANYARD",
+            image_filename="id_found.jpg",
         ),
-        # Pair 3: Black boAt earbuds case with a scratch
+        # Pair 3: black earbuds, identified by an orange band inside the lid
         SeedItemSpec(
-            key="pair3_lost",
+            key="earbuds_lost",
             item_type="lost",
-            title="Black boAt Airdopes Charging Case",
+            title="Black Wireless Earbuds and Case",
             description=(
-                "Matte black boAt wireless earbuds charging case with a diagonal "
-                "scratch on the top lid and neon green ear tips inside."
+                "Black true wireless earbuds in a black charging case with an "
+                "orange band inside the lid. Lost at the Central Canteen at lunch."
             ),
             category="earphones",
-            location_name="Cafeteria",
-            lat=12.8930,
-            lng=77.5005,
-            offset_hours=-24.0,
+            location_name="Central Canteen",
+            offset_hours=-60.0,
             reporter_name="Rohan Verma",
             reporter_contact="rohan.verma@svyasa.edu.in",
-            image_filename="earbuds_black_lost.jpg",
-            bg_color=(240, 240, 242),
-            shape_color=(35, 35, 40),
-            shape_kind="case",
-            label="boAt CASE\nBLACK",
+            image_filename="earbuds_lost.jpg",
         ),
         SeedItemSpec(
-            key="pair3_found",
+            key="earbuds_found",
             item_type="found",
-            title="Black Wireless Earbuds Case",
+            title="Black Earbuds Charging Case",
             description=(
-                "Found a matte black boAt earbuds case on a cafeteria table. "
-                "Visible scratch across the lid."
+                "Found black wireless earbuds and their black charging case on a "
+                "table in the Cafeteria Annex. Orange band inside the lid."
             ),
             category="earphones",
-            location_name="Cafeteria",
-            lat=12.8931,
-            lng=77.5006,
-            offset_hours=-23.0,
+            location_name="Cafeteria Annex",
+            offset_hours=-12.0,
             reporter_name="Meera Iyer",
             reporter_contact="meera.iyer@svyasa.edu.in",
-            image_filename="earbuds_black_found.jpg",
-            bg_color=(238, 238, 240),
-            shape_color=(40, 40, 45),
-            shape_kind="case",
-            label="FOUND EARBUDS\nBLACK CASE",
+            image_filename="earbuds_found.jpg",
         ),
-        # Pair 4: Casio fx-991 calculator with a name engraved
+        # Pair 4: white Casio calculator, identified by a roll number on the back
         SeedItemSpec(
-            key="pair4_lost",
+            key="calc_lost",
             item_type="lost",
-            title="Casio fx-991ES Plus Scientific Calculator",
+            title="White Casio Scientific Calculator",
             description=(
-                "Silver and black Casio fx-991ES Plus calculator with my name "
-                "engraved on the back cover and a small IEEE sticker."
+                "White Casio scientific calculator with grey keys. My roll number "
+                "is written in marker on the back. Left it in the Auditorium "
+                "after the maths exam."
             ),
             category="calculator",
-            location_name="Exam Hall",
-            lat=12.8918,
-            lng=77.5030,
-            offset_hours=-18.0,
+            location_name="Auditorium",
+            offset_hours=-50.0,
             reporter_name="Siddharth Menon",
             reporter_contact="siddharth.m@svyasa.edu.in",
-            image_filename="calc_casio_lost.jpg",
-            bg_color=(242, 244, 245),
-            shape_color=(60, 70, 80),
-            shape_kind="calc",
-            label="CASIO fx-991\nENGRAVED",
+            image_filename="calc_lost.jpg",
         ),
         SeedItemSpec(
-            key="pair4_found",
+            key="calc_found",
             item_type="found",
-            title="Casio Scientific Calculator",
+            title="Casio Calculator, White",
             description=(
-                "Found a Casio fx-991ES calculator left on desk 14 in Exam Hall "
-                "after the afternoon session."
+                "Found a white Casio scientific calculator with grey keys under a "
+                "seat in the Auditorium after the exam. A roll number is written "
+                "on the back."
             ),
             category="calculator",
-            location_name="Exam Hall",
-            lat=12.8919,
-            lng=77.5031,
-            offset_hours=-17.0,
+            location_name="Auditorium",
+            offset_hours=-26.0,
             reporter_name="Prof. Kulkarni",
             reporter_contact="kulkarni@svyasa.edu.in",
-            image_filename="calc_casio_found.jpg",
-            bg_color=(240, 242, 244),
-            shape_color=(65, 75, 85),
-            shape_kind="calc",
-            label="FOUND CASIO\nCALCULATOR",
+            image_filename="calc_found.jpg",
         ),
-        # Pair 5: Grey Wildcraft backpack with a keychain
+        # Pair 5: off-white drawstring backpack, identified by its dark red lining
         SeedItemSpec(
-            key="pair5_lost",
+            key="bag_lost",
             item_type="lost",
-            title="Grey Wildcraft 30L Laptop Backpack",
+            title="Off-White Drawstring Backpack",
             description=(
-                "Charcoal grey Wildcraft backpack with a red climbing carabiner "
-                "keychain clipped to the front zipper."
+                "Off-white canvas drawstring backpack with white straps, black "
+                "buckles and metal eyelets. Dark red lining inside. Left near the "
+                "Sports Ground benches."
             ),
             category="bag",
-            location_name="Sports Complex",
-            lat=12.8945,
-            lng=77.5040,
-            offset_hours=-12.0,
+            location_name="Sports Ground",
+            offset_hours=-70.0,
             reporter_name="Sneha Reddy",
             reporter_contact="sneha.reddy@svyasa.edu.in",
-            image_filename="bag_grey_lost.jpg",
-            bg_color=(244, 244, 246),
-            shape_color=(110, 115, 125),
-            shape_kind="bag",
-            label="WILDCRAFT\nGREY BAG",
+            image_filename="bag_lost.jpg",
         ),
         SeedItemSpec(
-            key="pair5_found",
+            key="bag_found",
             item_type="found",
-            title="Grey Backpack with Red Keychain",
+            title="White Canvas Drawstring Backpack",
             description=(
-                "Found a grey Wildcraft backpack near the Sports Complex bleachers "
-                "with a red carabiner keychain on the front."
+                "Found an off-white canvas drawstring backpack with black buckles "
+                "on white straps by the Sports Ground benches. Dark red lining inside."
             ),
             category="bag",
-            location_name="Sports Complex",
-            lat=12.8946,
-            lng=77.5041,
-            offset_hours=-11.0,
+            location_name="Sports Ground",
+            offset_hours=-22.0,
             reporter_name="Arjun Deshmukh",
             reporter_contact="arjun.d@svyasa.edu.in",
-            image_filename="bag_grey_found.jpg",
-            bg_color=(242, 242, 244),
-            shape_color=(115, 120, 130),
-            shape_kind="bag",
-            label="FOUND BAG\nGREY + KEYCHAIN",
+            image_filename="bag_found.jpg",
         ),
-        # Decoy 1: Similar colour (blue) as Pair 1, but different category (umbrella)
+        # Decoy 1: same blue colour family as the bottle, different category
         SeedItemSpec(
-            key="decoy_color_diff_cat",
+            key="decoy1",
             item_type="found",
-            title="Blue Folding Umbrella",
+            title="Blue Umbrella",
             description=(
-                "Compact royal blue folding umbrella left at the Main Library "
-                "entrance umbrella stand."
+                "Royal blue umbrella with a black handle, left open to dry at the "
+                "Library entrance."
             ),
             category="umbrella",
-            location_name="Main Library",
-            lat=12.8910,
-            lng=77.5010,
-            offset_hours=-46.0,
+            location_name="Library",
+            offset_hours=-70.0,
             reporter_name="Security Desk",
             reporter_contact="security@svyasa.edu.in",
-            image_filename="decoy_blue_umbrella.jpg",
-            bg_color=(230, 240, 255),
-            shape_color=(30, 100, 210),
-            shape_kind="umbrella",
-            label="DECOY: BLUE\nUMBRELLA",
+            image_filename="decoy1.jpg",
         ),
-        # Decoy 2: Same category (bottle) as Pair 1, but found 5 days BEFORE lost (wrong time)
+        # Decoy 2: same category as the bottle, but a clearly different bottle
         SeedItemSpec(
-            key="decoy_same_cat_wrong_time",
+            key="decoy2",
             item_type="found",
-            title="Blue Steel Bottle (Last Week)",
+            title="Sage Green Matte Flask",
             description=(
-                "Blue stainless steel water bottle found in Main Library five days "
-                "before the recent report."
+                "Matte sage green flask with a matching green lid and no markings. "
+                "Found on the bench at the Bus Stop shelter."
             ),
             category="bottle",
-            location_name="Main Library",
-            lat=12.8910,
-            lng=77.5010,
-            offset_hours=-170.0,
+            location_name="Bus Stop",
+            offset_hours=-70.0,
             reporter_name="Library Staff",
             reporter_contact="library@svyasa.edu.in",
-            image_filename="decoy_bottle_old.jpg",
-            bg_color=(228, 236, 250),
-            shape_color=(45, 110, 200),
-            shape_kind="bottle",
-            label="DECOY: OLD\nBOTTLE (-5D)",
+            image_filename="decoy2.jpg",
         ),
     ]
 
 
-def _draw_shape(draw: ImageDraw.ImageDraw, spec: SeedItemSpec) -> None:
-    """Draw a simple recognizable geometric silhouette for the item."""
-    c = spec.shape_color
-    if spec.shape_kind == "bottle":
-        draw.rounded_rectangle([140, 70, 260, 250], radius=24, fill=c)
-        draw.rectangle([175, 42, 225, 72], fill=(40, 40, 45))
-        draw.ellipse([180, 130, 220, 170], fill=(250, 210, 40))
-    elif spec.shape_kind == "card":
-        draw.line([(200, 20), (140, 110)], fill=c, width=10)
-        draw.line([(200, 20), (260, 110)], fill=c, width=10)
-        draw.rounded_rectangle([120, 110, 280, 230], radius=12, fill=(255, 255, 255), outline=c, width=6)
-        draw.rectangle([140, 130, 190, 180], fill=(180, 200, 230))
-    elif spec.shape_kind == "case":
-        draw.rounded_rectangle([110, 90, 290, 220], radius=45, fill=c)
-        draw.line([(115, 145), (285, 145)], fill=(120, 120, 130), width=4)
-        draw.line([(160, 105), (235, 135)], fill=(210, 210, 210), width=3)
-    elif spec.shape_kind == "calc":
-        draw.rounded_rectangle([125, 50, 275, 245], radius=14, fill=c)
-        draw.rectangle([145, 70, 255, 115], fill=(175, 205, 185))
-        for row in range(3):
-            for col in range(4):
-                x0 = 145 + col * 28
-                y0 = 132 + row * 28
-                draw.rectangle([x0, y0, x0 + 20, y0 + 18], fill=(220, 225, 230))
-    elif spec.shape_kind == "bag":
-        draw.arc([160, 40, 240, 100], start=180, end=360, fill=c, width=10)
-        draw.rounded_rectangle([115, 75, 285, 245], radius=28, fill=c)
-        draw.rounded_rectangle([145, 145, 255, 225], radius=14, fill=(85, 90, 100))
-        draw.ellipse([238, 135, 264, 161], fill=(215, 45, 45))
-    elif spec.shape_kind == "umbrella":
-        draw.pieslice([95, 55, 305, 215], start=180, end=360, fill=c)
-        draw.line([(200, 135), (200, 245)], fill=(60, 60, 65), width=8)
-        draw.arc([200, 225, 230, 255], start=0, end=180, fill=(60, 60, 65), width=8)
-
-
-def generate_seed_images(output_dir: Path = SEED_IMAGES_DIR) -> list[Path]:
-    """Generate 12 lightweight JPEG images (< 60 KB each) in ``seed_images/``."""
-    output_dir.mkdir(parents=True, exist_ok=True)
-    font = ImageFont.load_default()
-    created: list[Path] = []
-
-    for spec in _seed_specs():
-        img = Image.new("RGB", (400, 320), color=spec.bg_color)
-        draw = ImageDraw.Draw(img)
-        _draw_shape(draw, spec)
-        draw.rectangle([0, 260, 400, 320], fill=(25, 30, 40))
-        draw.multiline_text((18, 268), spec.label, fill=(255, 255, 255), font=font)
-
-        out_path = output_dir / spec.image_filename
-        img.save(out_path, format="JPEG", quality=78, optimize=True)
-        created.append(out_path)
-
-    return created
+# (lost key, found key, expected outcome): "pair" must reach PAIR_THRESHOLD,
+# "decoy" must stay below DECOY_CEILING. Scores come from MatcherAgent's
+# score_pair, so decoys show their real score even when no Match row is saved.
+EXPECTED_SCORES: list[tuple[str, str, str]] = [
+    ("bottle_lost", "bottle_found", "pair"),
+    ("id_lost", "id_found", "pair"),
+    ("earbuds_lost", "earbuds_found", "pair"),
+    ("calc_lost", "calc_found", "pair"),
+    ("bag_lost", "bag_found", "pair"),
+    ("bottle_lost", "decoy1", "decoy"),
+    ("bottle_lost", "decoy2", "decoy"),
+]
 
 
 def _reset_database() -> None:
@@ -375,28 +268,19 @@ def _create_item_via_orchestrator(
     spec: SeedItemSpec,
     base_time: datetime,
     image_path: Path,
-) -> tuple[Any, list[Any]]:
-    """Persist an Item and run it through the real Orchestrator pipeline."""
-    from app import orchestrator as orch_mod
+) -> Any:
+    """Persist an Item with its photo and run it through the real Orchestrator."""
+    from app import orchestrator
     from app.models import Item
-    from app.services import images as images_svc
+    from app.services import images
+    from app.services.geo import lookup_location
 
-    stored_raw = str(image_path)
-    stored_public = str(image_path)
+    coords = lookup_location(spec.location_name)
+    if coords is None:
+        raise ValueError(f"Unknown campus location in seed data: {spec.location_name!r}")
 
-    # Use the app's image service if available so found items get blurred public copies.
-    if hasattr(images_svc, "save_upload_bytes"):
-        raw_bytes = image_path.read_bytes()
-        result = images_svc.save_upload_bytes(
-            raw_bytes,
-            filename=spec.image_filename,
-            blur_public=(spec.item_type == "found"),
-        )
-        if isinstance(result, tuple):
-            stored_raw, stored_public = result[0], result[1]
-        elif isinstance(result, dict):
-            stored_raw = result.get("image_path", stored_raw)
-            stored_public = result.get("public_image_path", stored_public)
+    raw_bytes = image_path.read_bytes()
+    stored_raw, stored_public = images.save_item_images(raw_bytes, item_type=spec.item_type)
 
     item = Item(
         type=spec.item_type,
@@ -411,8 +295,8 @@ def _create_item_via_orchestrator(
         image_emb=[],
         text_emb=[],
         location_name=spec.location_name,
-        lat=spec.lat,
-        lng=spec.lng,
+        lat=coords[0],
+        lng=coords[1],
         occurred_at=base_time + timedelta(hours=spec.offset_hours),
         reporter_name=spec.reporter_name,
         reporter_contact=spec.reporter_contact,
@@ -422,42 +306,44 @@ def _create_item_via_orchestrator(
     db.commit()
     db.refresh(item)
 
-    if hasattr(orch_mod, "on_item_reported"):
-        matches = orch_mod.on_item_reported(db, item)
-    else:
-        matches = orch_mod.Orchestrator.on_item_reported(db, item)
-
-    return item, list(matches or [])
+    orchestrator.on_item_reported(db, item, image_bytes=raw_bytes)
+    return item
 
 
-def seed_all() -> None:
-    """Generate seed images, reset the DB, seed 12 items, and print a match summary."""
+def seed_all() -> bool:
+    """Reset the DB, seed 12 items, print the match table, and check expected scores.
+
+    Returns True when every true pair scores >= 0.65 and every decoy < 0.50.
+    """
     if not os.getenv("GEMINI_API_KEY"):
         os.environ.setdefault("MOCK_MODE", "1")
 
-    image_paths = generate_seed_images()
-    print(f"Generated {len(image_paths)} seed images in {SEED_IMAGES_DIR}")
+    specs = _seed_specs()
+    missing = [s.image_filename for s in specs if not (SEED_IMAGES_DIR / s.image_filename).is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing seed photos in {SEED_IMAGES_DIR}: {', '.join(missing)}")
 
     _reset_database()
 
+    from app.agents.matcher import score_pair
     from app.db import SessionLocal
-    from app.models import Item, Match
+    from app.models import Match
 
     base_time = datetime.now(timezone.utc)
-    specs = _seed_specs()
-
     db = SessionLocal()
     try:
-        for spec in specs:
-            img_path = SEED_IMAGES_DIR / spec.image_filename
-            _create_item_via_orchestrator(db, spec, base_time, img_path)
-
-        items_by_id = {it.id: it for it in db.query(Item).all()}
+        items_by_key = {
+            spec.key: _create_item_via_orchestrator(
+                db, spec, base_time, SEED_IMAGES_DIR / spec.image_filename
+            )
+            for spec in specs
+        }
+        titles_by_id = {item.id: item.title for item in items_by_key.values()}
         matches = db.query(Match).order_by(Match.total_score.desc()).all()
 
-        print("\n=== SEEDED ITEMS (12) ===")
-        for it in items_by_id.values():
-            print(f"[{it.id:2d}] ({it.type:5s}) {it.category:10s} | {it.title}")
+        print(f"=== SEEDED ITEMS ({len(items_by_key)}) ===")
+        for item in items_by_key.values():
+            print(f"[{item.id:2d}] ({item.type:5s}) {item.category:10s} | {item.title}")
 
         print(f"\n=== MATCHES FOUND ({len(matches)}) ===")
         header = (
@@ -467,16 +353,25 @@ def seed_all() -> None:
         print(header)
         print("-" * len(header))
         for m in matches:
-            lost_t = items_by_id[m.lost_item_id].title[:32]
-            found_t = items_by_id[m.found_item_id].title[:32]
             print(
-                f"{lost_t:32s} | {found_t:32s} | {m.total_score:5.3f} | "
+                f"{titles_by_id[m.lost_item_id][:32]:32s} | "
+                f"{titles_by_id[m.found_item_id][:32]:32s} | {m.total_score:5.3f} | "
                 f"{m.image_score:4.2f} | {m.text_score:4.2f} | "
                 f"{m.location_score:4.2f} | {m.time_score:4.2f}"
             )
+
+        all_ok = True
+        print("\n=== EXPECTED SCORES ===")
+        for lost_key, found_key, kind in EXPECTED_SCORES:
+            score = score_pair(items_by_key[lost_key], items_by_key[found_key]).total_score
+            ok = score >= PAIR_THRESHOLD if kind == "pair" else score < DECOY_CEILING
+            all_ok = all_ok and ok
+            rule = f">= {PAIR_THRESHOLD}" if kind == "pair" else f"< {DECOY_CEILING}"
+            print(f"{'PASS' if ok else 'FAIL'}  {lost_key:13s} -> {found_key:14s} {score:5.3f}  ({rule})")
+        return all_ok
     finally:
         db.close()
 
 
 if __name__ == "__main__":
-    seed_all()
+    raise SystemExit(0 if seed_all() else 1)
