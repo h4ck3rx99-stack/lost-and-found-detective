@@ -1,0 +1,94 @@
+"""FastAPI application entrypoint for Lost & Found Detective."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import settings
+from app.db import init_db
+from app.routes import (
+    claims,
+    events,
+    handoff,
+    items,
+    locations,
+    notifications,
+    stats,
+)
+from app.schemas import HealthOut
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+PUBLIC_MEDIA_DIR = Path(settings.MEDIA_DIR) / "public"
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Initialize database tables and media directories on startup."""
+    init_db()
+    yield
+
+
+def create_app() -> FastAPI:
+    """Construct and configure the FastAPI application instance."""
+    application = FastAPI(
+        title=settings.APP_NAME,
+        description=(
+            "AI-powered campus Lost & Found platform with multimodal intake, "
+            "spatio-temporal matching, ownership verification, and QR handoff."
+        ),
+        version=settings.APP_VERSION,
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    application.include_router(locations.router)
+    application.include_router(items.router)
+    application.include_router(claims.router)
+    application.include_router(notifications.router)
+    application.include_router(handoff.router)
+    application.include_router(events.router)
+    application.include_router(stats.router)
+
+    application.mount(
+        "/static",
+        StaticFiles(directory=str(STATIC_DIR), check_dir=False),
+        name="static",
+    )
+    application.mount(
+        "/media/public",
+        StaticFiles(directory=str(PUBLIC_MEDIA_DIR), check_dir=False),
+        name="media-public",
+    )
+
+    @application.get("/health", response_model=HealthOut, tags=["health"])
+    def health() -> HealthOut:
+        """Return service health and active mock mode status."""
+        return HealthOut(
+            status="ok",
+            mock_mode=bool(settings.MOCK_MODE),
+            app_name=settings.APP_NAME,
+            version=settings.APP_VERSION,
+        )
+
+    @application.get("/", include_in_schema=False)
+    def serve_index() -> FileResponse:
+        """Serve the single-page frontend entrypoint."""
+        return FileResponse(STATIC_DIR / "index.html")
+
+    return application
+
+
+app = create_app()

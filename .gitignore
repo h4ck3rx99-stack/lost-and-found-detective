@@ -1,8 +1,10 @@
 .env
 .venv/
 venv/
+__pycache__/
+*.pyc
 data/
 *.db
-__pycache__/
 .pytest_cache/
 node_modules/
+.DS_Store
