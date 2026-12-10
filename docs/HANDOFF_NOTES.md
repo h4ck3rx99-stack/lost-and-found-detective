@@ -32,3 +32,31 @@
 1. **Verified Integration**: All 15 `pytest` tests (`test_scoring.py`, `test_privacy.py`, `test_verification.py`, `test_handoff.py`, `test_workflow.py`) pass together with Agent B's `Orchestrator`, `VerifierAgent`, `NotifierAgent`, `HandoffAgent`, and `events.py`.
 2. **Live `curl` Verification (Mock Mode)**: `POST /api/items` for a lost bottle and a matching found bottle produces a persisted `Match` (`total_score = 0.8336`), triggers `NotifierAgent` notifications, and emits 15 `AgentEvent` rows; unknown locations without coordinates return `400 Bad Request`.
 3. **Runtime Mock Override**: `GeminiService.is_mock_mode()` honors runtime `MOCK_MODE=0/false` when `GEMINI_API_KEY` is present in `os.environ`, even if `app.config.get_settings()` was cached earlier.
+
+---
+
+## Agent B — Events, Verification, Notifications, Handoff, Orchestrator & Routes
+
+### Files Owned & Implemented
+- `app/services/events.py`: `log_event()` + `timed(agent, action, ...)` context manager with recursive detail sanitization (`private_attrs`, `answers`, contacts, and raw `image_path` are stripped/summarized as counts so secrets never reach `AgentEvent.detail`).
+- `app/agents/verifier.py`: `VerifierAgent.start_claim()`, `VerifierAgent.grade()`, `assess_claim_risk()`, and `VerificationError` (`400/403/404/409/429`). Enforces self-claim block (`403`), multi-claimant conflict flagging (`status = "flagged"` when `>= 2` distinct claimants), non-leaking deduplicated 3-question generation, strict 3-attempt lockout (`429`), and `VERIFY_THRESHOLD = 0.70`.
+- `app/agents/notifier.py`: `NotifierAgent` with `NotificationChannel` interface (`InAppChannel` implemented + `EmailChannel` stub gated on `SMTP_HOST`/`SMTP_FROM` env vars) covering all 7 notification kinds (`match_found`, `claim_received`, `verification_passed`, `verification_failed`, `handoff_ready`, `item_returned`, `flagged`) with privacy-safe copy.
+- `app/agents/handoff.py`: `HandoffAgent.generate_code()` / `generate_handoff_code()` (6-char unambiguous alphabet without `0/O/1/I`), `generate_qr_base64()`, `issue()`, and `redeem()` (single-use `409` on reuse, `410` after 48h expiry, updates both `found` and linked `lost` item statuses to `"returned"`).
+- `app/orchestrator.py`: `Orchestrator` (with ASCII flow diagram docstring and module-level helpers) sequencing `on_item_reported`, `on_claim_started`, `on_answers_submitted`, and `on_handoff_verified` with `timed()` instrumentation and graceful `"error"` `AgentEvent` logging on non-fatal agent failures.
+- `app/routes/claims.py`: `POST /api/claims` (`201`), `POST /api/claims/{id}/answers`, and `GET /api/claims/{id}/image` (`403` until `Claim.status == "approved"`, `FileResponse` thereafter).
+- `app/routes/notifications.py`: `GET /api/notifications?contact=...` and `POST /api/notifications/{id}/read`.
+- `app/routes/handoff.py`: `POST /api/handoff/verify`.
+- `app/routes/events.py`: `GET /api/events` and `GET /api/events/recent`.
+- `app/routes/stats.py`: `GET /api/stats` (`recovery_rate = returned / total_lost`).
+
+### Verification Summary (Mock Mode)
+- `ruff check` on all 10 Agent B owned files: `All checks passed!`.
+- `.venv\Scripts\python.exe -m pytest -v`: `15 passed` (`test_scoring.py`, `test_verification.py`, `test_handoff.py`, `test_privacy.py`, `test_workflow.py`).
+- Live `uvicorn app.main:app` + `curl.exe` E2E verification (`MOCK_MODE=1`):
+  - `POST /api/items` (found item with image) -> `201`
+  - `POST /api/claims` by reporter -> `403`; by claimant -> `201` (3 questions)
+  - `GET /api/claims/{id}/image` before approval -> `403`
+  - `POST /api/claims/{id}/answers` (matching answers) -> `200` (`status=approved`, `score=1.0`, 6-char `handoff.code` + `qr_png_base64`)
+  - `GET /api/claims/{id}/image` after approval -> `200` (`image/jpeg`)
+  - `POST /api/handoff/verify` -> `200` (`status=returned`); second verify -> `409`
+  - `GET /api/notifications`, `POST /api/notifications/{id}/read`, `GET /api/events`, `GET /api/stats` -> `200`.
