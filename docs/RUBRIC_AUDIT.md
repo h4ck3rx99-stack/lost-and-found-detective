@@ -9,7 +9,7 @@ Scores are deliberately conservative; every claim points at a file or a command 
 
 | Check | Result |
 | :--- | :--- |
-| `python -m pytest -v` | 34 passed (26 at audit start + health status, sign-in and required-photo tests) |
+| `python -m pytest -v` | 45 passed (26 at audit start + health status, sign-in, required-photo, CSP and 10 axe-core browser audits) |
 | `git branch -a` | only `main` (plus `origin/main`) |
 | Repo size | ~1 MB tracked; largest file `seed_images/decoy1.jpg` (77 KB) |
 | Secret scan (`AIza…`, `api_key=`, tracked `.env`) | clean; only a fake key in `tests/test_security.py` used for the leak test |
@@ -22,14 +22,14 @@ Scores are deliberately conservative; every claim points at a file or a command 
 | Parameter | Score | Evidence | Gap |
 | :--- | :---: | :--- | :--- |
 | **Code Quality** | 8 / 10 | Layered `models` / `schemas` / `services` / `agents` / `routes`; type hints and docstrings throughout; pinned deps; `docs/CONTRACT.md` kept in sync. | `app/services/gemini.py` (~1.1k lines) and `static/js/app.js` (~80 KB) are large single files. |
-| **Security** | 8.5 / 10 | Google Sign-In verified server-side (`app/services/auth.py`: signature, audience, expiry, `email_verified`), identity taken only from the token, claim ownership enforced (403); private fields never public (sentinel leak test); blurred found photos; approval-gated originals; magic-byte/8 MB/EXIF checks; 429 rate limits; security + Permissions-Policy headers; key in Secret Manager; non-root container. | No CSP header; in-memory rate limiter. |
+| **Security** | 9 / 10 | Google Sign-In verified server-side (`app/services/auth.py`: signature, audience, expiry, `email_verified`), identity taken only from the token, claim ownership enforced (403); private fields never public (sentinel leak test); blurred found photos; approval-gated originals; magic-byte/8 MB/EXIF checks; 429 rate limits; strict CSP (no inline/eval scripts, `frame-ancestors 'none'`) + Permissions-Policy + HSTS; key in Secret Manager; non-root container. | In-memory rate limiter; style-src still allows inline styles. |
 | **Efficiency** | 8 / 10 | Embeddings computed once and cached; capped list/event queries; client-side photo downscale before upload; server resize to 1024px; verified Google tokens cached until expiry; runtime image excludes test deps. | Matcher scans candidates in Python; SQLite pins the backend to one instance. |
-| **Testing** | 9 / 10 | 34 deterministic offline tests: scoring/gates, privacy leaks, security, efficiency, verification, handoff, E2E workflow, a11y markup, health status, sign-in enforcement/forgery/ownership, required photo. | No coverage report; no browser/JS tests. |
-| **Accessibility** | 7.5 / 10 | `lang`, skip link, single `<main>`, `aria-live` regions, labelled controls, focus-trapped modals (incl. camera), no positive `tabindex`. | No automated axe/contrast checks on JS-rendered views. |
+| **Testing** | 9.5 / 10 | 34 deterministic offline tests: scoring/gates, privacy leaks, security, efficiency, verification, handoff, E2E workflow, a11y markup, health status, sign-in enforcement/forgery/ownership, required photo, CSP, plus a real-browser axe-core audit of all 10 routes. | No coverage report. |
+| **Accessibility** | 9 / 10 | axe-core WCAG 2.1 A/AA audit of all 10 JS-rendered routes in headless Chromium: 0 violations (`tests/test_a11y_browser.py`); `lang`, skip link, single `<main>`, `aria-live` regions, labelled controls, focus-trapped modals (incl. camera), no positive `tabindex`. | Sign-in-gated views and the camera dialog are not covered by the automated audit. |
 | **Alignment** | 9 / 10 | Every clause covered: photo (required; upload or live camera), descriptions, timestamps, locations, autonomous matching, 3-question verification, notifications, QR handoff, orchestrated agent timeline. | Notifications are in-app only. |
 | **Google Services** | 9 / 10 | Gemini (extraction, captions, `gemini-embedding-001`, grading, explanations), Cloud Run, Secret Manager, Cloud Build + Artifact Registry, Cloud Logging (structured JSON), Google Identity Services sign-in, Maps embed. | Gemini key still reports free-tier quota until the AI Studio project tier upgrade applies. |
 
-**Overall:** ~8.4 / 10
+**Overall:** ~8.8 / 10
 
 ## Changes in this pass
 
@@ -39,9 +39,10 @@ Scores are deliberately conservative; every claim points at a file or a command 
 4. Photo required on every report; in-browser camera capture with fallback; client-side downscale.
 5. Google Sign-In required for personal actions, verified server-side, with tests.
 6. Vercel frontend proxying to a single Cloud Run backend (one database, key stays in Google Cloud).
+7. Strict CSP + HSTS, and an axe-core WCAG 2.1 AA browser audit (fixed label-in-name and duplicate tab-stop issues it found).
 
 ## Recommended next steps
 
-1. Confirm the Gemini key's project shows the paid tier in AI Studio so the demo never degrades.
-2. Add a Content-Security-Policy and automated axe-core/Playwright checks.
-3. Move persistence to Cloud SQL / Firestore to allow horizontal scaling.
+1. Switch the Gemini key's project to the paid tier in AI Studio (key "LFD" is in billed project `promptwars-lfd` but still receives free-tier quota) so the demo never degrades.
+2. Move persistence to Cloud SQL / Firestore to allow horizontal scaling.
+3. Extend the browser audit to the signed-in views and the camera dialog.

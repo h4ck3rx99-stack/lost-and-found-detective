@@ -58,6 +58,7 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 - **Contract-driven design:** Single source of truth in `docs/CONTRACT.md` with type hints and docstrings on all public classes and functions.
 
 ### 2. Security
+- **Strict Content-Security-Policy:** `app/main.py` (and `vercel.json` for the static frontend) sends a CSP with no inline or eval'd scripts, only the third parties the UI uses (Google Fonts, Google Identity Services, Maps embed, pinned jsQR), `object-src 'none'` and `frame-ancestors 'none'`, plus `Permissions-Policy` (camera only for this origin) and HSTS on Vercel. Tested in `tests/test_security.py` and enforced in the browser audit.
 - **Google Sign-In (verified server-side):** `app/services/auth.py` verifies Google ID tokens (signature, audience, expiry, `email_verified`) with `google-auth`; the verified email is the only identity used to report, claim, answer, view the unblurred photo, or read an inbox, so nobody can act as someone else's contact. Browsing stays public.
 - **Zero-leak privacy boundary:** `ItemPublic` (`app/schemas.py`) excludes `private_attrs`, `image_path`, `reporter_contact`, and embeddings; `app/services/images.py` blurs and watermarks `found` photos; `/api/claims/{id}/image` gates the original photo behind `Claim.status == "approved"` (`app/routes/claims.py`).
 - **Upload & input hardening:** `app/services/images.py` validates true JPEG/PNG/WEBP magic bytes, enforces an `8 MB` cap, and strips all EXIF/GPS metadata; `app/routes/items.py` sanitizes HTML/script markup and enforces length bounds.
@@ -68,14 +69,16 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 - **Bounded queries & image compression:** `app/routes/items.py` caps pagination at `MAX_PAGE_LIMIT = 50`; `app/routes/events.py` caps event queries at `200`; `app/services/images.py` resizes uploads to `<= 1024px` JPEG q80.
 
 ### 4. Testing
-- **34 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
+- **45 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
   - `tests/test_scoring.py` (6 tests): formula weights, gates, geo & time decay.
   - `tests/test_privacy.py` (1 thorough test): sentinel leak checks across all public endpoints.
   - `tests/test_security.py` (7 tests): magic bytes, 8 MB limit, EXIF/GPS stripping, `429` rate limits, handoff alphabet, XSS/length sanitization, zero-leak API key/contact checks.
   - `tests/test_efficiency.py` (3 tests): embedding call caching, item limit `<= 50`, event cap `<= 200`.
-  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit), `tests/test_health.py` (2 tests: honest `live`/`degraded`/`mock` Gemini status), `tests/test_auth.py` (6 tests: required photo, sign-in enforcement, forged/unverified tokens, identity override, claim ownership).
+  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit), `tests/test_health.py` (2 tests: honest `live`/`degraded`/`mock` Gemini status), `tests/test_auth.py` (6 tests: required photo, sign-in enforcement, forged/unverified tokens, identity override, claim ownership), `tests/test_a11y_browser.py` (10 tests: axe-core WCAG 2.1 A/AA audit of every rendered route in headless Chromium, which also fails on any CSP-blocked resource).
 
 ### 5. Accessibility
+- **Automated WCAG 2.1 AA audit in a real browser:** `tests/test_a11y_browser.py` boots the app, seeds data, and runs axe-core (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) on all 10 JS-rendered routes (dashboard, browse, both report forms, item details, claim, inbox, security desk, agent activity): **0 violations**. The audit caught and we fixed label-in-name mismatches (WCAG 2.5.3) and a duplicate tab stop on every case card.
+- **Camera & dialogs:** the camera viewfinder opens in the same focus-trapped, Escape-closable modal as the rest of the app, and stops the camera stream when closed.
 - **Semantic HTML & ARIA:** `static/index.html` declares `<html lang="en">`, a skip link (`#main-content`), a single `<main>` landmark, `aria-live="polite"` regions (`#nav-unread-badge`, `#toast-root`), `aria-label` on icon-only buttons, and zero positive `tabindex` values—verified by `tests/test_accessibility.py`.
 - **Frontend UX:** `static/css/style.css` and `static/js/app.js` provide keyboard-accessible navigation, focus-visible styles, and responsive layouts without build-tool overhead.
 
@@ -250,7 +253,8 @@ Open `http://localhost:8000` in your browser. No `GEMINI_API_KEY` is required—
 ### Running Tests & Seeding
 
 ```bash
-pytest -v          # Runs all unit, privacy, verification, handoff, and workflow tests in Mock Mode
+python -m playwright install chromium   # once, for the browser accessibility audit
+pytest -v          # Runs all unit, privacy, security, auth, workflow and axe-core accessibility tests in Mock Mode
 python seed.py     # Resets DB, seeds 12 campus items from seed_images/, prints match table + pair/decoy checks
 ```
 

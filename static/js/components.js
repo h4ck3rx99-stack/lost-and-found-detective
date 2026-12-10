@@ -184,7 +184,7 @@
           <span class="case-id">${caseId}</span>
           <span class="stamp stamp-${kind}">${isFound ? "Found" : "Lost"}</span>
         </div>
-        <a href="#/items/${item.id}" class="case-media ${isFound && imgSrc ? "is-blurred" : ""}" aria-label="Open ${caseId}: ${safeTitle}">
+        <a href="#/items/${item.id}" class="case-media ${isFound && imgSrc ? "is-blurred" : ""}" tabindex="-1" aria-hidden="true">
           ${mediaHtml}
           ${lockHtml}
         </a>

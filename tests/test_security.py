@@ -250,3 +250,17 @@ def test_no_api_key_contacts_or_private_attrs_in_events_or_public_endpoints(
         assert fake_api_key not in payload, f"API key leaked in {ep}"
         assert secret_contact not in payload, f"Contact leaked in {ep}"
         assert "SECRET_500_NOTE_888" not in payload, f"private_attrs leaked in {ep}"
+
+
+def test_content_security_policy_on_ui_and_api(client: Any) -> None:
+    """The UI and API ship a strict CSP (no inline scripts, no framing); /docs is exempt."""
+    for path in ("/", "/api/items", "/health"):
+        resp = client.get(path)
+        csp = resp.headers.get("content-security-policy", "")
+        assert "default-src 'self'" in csp, path
+        assert "frame-ancestors 'none'" in csp, path
+        assert "object-src 'none'" in csp, path
+        script_src = next(d for d in csp.split("; ") if d.startswith("script-src"))
+        assert "'unsafe-inline'" not in script_src and "'unsafe-eval'" not in script_src, path
+        assert resp.headers.get("x-frame-options") == "DENY", path
+    assert "content-security-policy" not in client.get("/docs").headers
