@@ -633,6 +633,10 @@ textarea {
   overflow: hidden;
 }
 
+.case-card .case-media:focus-visible {
+  outline-offset: -3px;
+}
+
 .case-media img {
   width: 100%;
   height: 100%;

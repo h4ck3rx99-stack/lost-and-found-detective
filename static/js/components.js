@@ -82,10 +82,19 @@
     return `CASE-${String(id ?? 0).padStart(4, "0")}`;
   }
 
+  function parseUtcDate(iso) {
+    if (!iso) return null;
+    const raw = String(iso).trim();
+    const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+    const normalized = !hasZone && /^\d{4}-\d{2}-\d{2}T/.test(raw) ? `${raw}Z` : raw;
+    const d = new Date(normalized);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
   function formatDateTime(iso) {
     if (!iso) return "Unknown time";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso);
+    const d = parseUtcDate(iso);
+    if (!d) return String(iso);
     return d.toLocaleString(undefined, {
       month: "short",
       day: "numeric",
@@ -95,8 +104,9 @@
   }
 
   function formatRelativeTime(iso) {
-    if (!iso) return "";
-    const diffSec = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+    const d = parseUtcDate(iso);
+    if (!d) return "";
+    const diffSec = Math.round((Date.now() - d.getTime()) / 1000);
     if (Number.isNaN(diffSec)) return "";
     if (diffSec < 45) return "Just now";
     if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;

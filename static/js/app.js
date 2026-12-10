@@ -339,7 +339,7 @@
 
                 <div class="form-field full">
                   <label class="form-label" for="item-image">Photo (${isFound ? "Recommended — blurred publicly" : "Optional"})</label>
-                  <input id="item-image" name="image" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" />
+                  <input id="item-image" name="image" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" tabindex="-1" />
                   <div id="dropzone" class="dropzone">
                     <strong style="display:block;color:var(--navy-900);margin-bottom:0.35rem">Drag &amp; drop an image here</strong>
                     <button type="button" id="dropzone-browse-btn" class="btn btn-outline btn-sm">Choose photo</button>
@@ -481,7 +481,7 @@
       workspace.innerHTML = `
         <div class="card card-pad" id="pipeline-card" aria-busy="true">
           <span class="eyebrow">Autonomous Pipeline Active</span>
-          <h2 style="margin:0.4rem 0 0.25rem">Processing your ${escapeHtml(type)} report...</h2>
+          <h2 id="pipeline-heading" style="margin:0.4rem 0 0.25rem">Processing your ${escapeHtml(type)} report...</h2>
           <p class="form-hint" style="margin:0">Tracking live events emitted by backend agents.</p>
           <div id="pipeline-mount">${PipelineStepper(steps)}</div>
           <div id="pipeline-results"></div>
@@ -525,6 +525,10 @@
           ? "Alerted both parties via campus inbox."
           : "No alerts needed yet (watching incoming reports).";
         document.getElementById("pipeline-mount").innerHTML = PipelineStepper(steps);
+        const pipelineHeading = document.getElementById("pipeline-heading");
+        if (pipelineHeading) {
+          pipelineHeading.textContent = "Intake & Matching Complete";
+        }
         setBusy(document.getElementById("pipeline-card"), false);
 
         refreshUnreadBadge();
@@ -828,7 +832,7 @@
                     ? matches.map((m) => StackedScoreBar(m, item.id)).join("")
                     : EmptyState({
                         title: "No matches linked yet",
-                        body: "MatcherAgent checks new lost and found reports continuously.",
+                        body: "MatcherAgent filters candidates by matching category and a 2-hour temporal grace window before scoring items above 50%.",
                         headingTag: "h3"
                       })
                 }
@@ -1085,10 +1089,12 @@
 
     async function renderApproved(claimId, res) {
       let unblurredUrl = "";
-      try {
-        unblurredUrl = await API.getClaimImageSrc(claimId);
-      } catch (_err) {
-        unblurredUrl = "";
+      if (foundItem && foundItem.public_image_url) {
+        try {
+          unblurredUrl = await API.getClaimImageSrc(claimId);
+        } catch (_err) {
+          unblurredUrl = "";
+        }
       }
 
       const rawQr = res.handoff?.qr_png_base64 || "";
