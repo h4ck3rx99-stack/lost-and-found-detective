@@ -22,6 +22,7 @@ class HealthOut(BaseModel):
 
     status: str = "ok"
     mock_mode: bool
+    gemini_status: Literal["live", "degraded", "mock"]
     app_name: str
     version: str
 

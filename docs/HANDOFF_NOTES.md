@@ -1,7 +1,7 @@
 # Handoff Notes — Agent D (Recheck Audit)
 
 ## Latest Verification (`.\.venv\Scripts\python.exe -m pytest -v`)
-- **26 passed, 0 failed, 0 xfailed** in `7.05s`:
+- **28 passed, 0 failed, 0 xfailed** in `7.05s`:
   - `tests/test_accessibility.py` (1)
   - `tests/test_efficiency.py` (3)
   - `tests/test_handoff.py` (3)

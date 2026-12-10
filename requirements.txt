@@ -8,5 +8,3 @@ google-genai==1.15.0
 pillow==11.2.1
 qrcode[pil]==8.2
 numpy==2.2.5
-pytest==8.3.5
-httpx==0.28.1

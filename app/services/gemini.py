@@ -796,6 +796,17 @@ class GeminiService:
         self._client_key: str = ""
         self._lock = threading.Lock()
         self._embed_cache: OrderedDict[tuple[bool, str, str], list[float]] = OrderedDict()
+        self._last_call_ok: bool | None = None
+
+    def status(self) -> str:
+        """Report the effective AI mode: "mock", "live", or "degraded".
+
+        "degraded" means a key is configured but the most recent live call
+        exhausted its retries (e.g. quota) and the deterministic fallback served it.
+        """
+        if self.is_mock_mode():
+            return "mock"
+        return "degraded" if self._last_call_ok is False else "live"
 
     def clear_embedding_cache(self) -> None:
         """Clear the in-memory embedding cache (useful for isolated tests)."""
@@ -843,7 +854,9 @@ class GeminiService:
         last_exc: Exception | None = None
         for attempt in range(MAX_RETRIES):
             try:
-                return fn()
+                result = fn()
+                self._last_call_ok = True
+                return result
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 logger.warning(
@@ -861,6 +874,7 @@ class GeminiService:
                 if attempt < MAX_RETRIES - 1:
                     time.sleep(0.5 * (2**attempt))
 
+        self._last_call_ok = False
         logger.warning(
             "Gemini %s exhausted retries (%s); falling back to mock implementation.",
             op_name,

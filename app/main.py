@@ -21,6 +21,7 @@ from app.routes import (
     stats,
 )
 from app.schemas import HealthOut
+from app.services.gemini import gemini_service
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -49,9 +50,9 @@ def create_app() -> FastAPI:
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
     )
 
     @application.middleware("http")
@@ -86,10 +87,11 @@ def create_app() -> FastAPI:
 
     @application.get("/health", response_model=HealthOut, tags=["health"])
     def health() -> HealthOut:
-        """Return service health and active mock mode status."""
+        """Return service health, mock mode, and the effective Gemini status."""
         return HealthOut(
             status="ok",
             mock_mode=bool(settings.MOCK_MODE),
+            gemini_status=gemini_service.status(),
             app_name=settings.APP_NAME,
             version=settings.APP_VERSION,
         )

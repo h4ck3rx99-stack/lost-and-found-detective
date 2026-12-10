@@ -70,12 +70,12 @@ On a typical college campus like **S-VYASA / NIAT, Bengaluru**, students lose ev
 - **Bounded queries & image compression:** `app/routes/items.py` caps pagination at `MAX_PAGE_LIMIT = 50`; `app/routes/events.py` caps event queries at `200`; `app/services/images.py` resizes uploads to `<= 1024px` JPEG q80.
 
 ### 4. Testing
-- **26 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
+- **28 automated pytest tests** (`tests/`) running deterministically in Mock Mode with isolated per-test SQLite databases (`tests/conftest.py`):
   - `tests/test_scoring.py` (6 tests): formula weights, gates, geo & time decay.
   - `tests/test_privacy.py` (1 thorough test): sentinel leak checks across all public endpoints.
   - `tests/test_security.py` (7 tests): magic bytes, 8 MB limit, EXIF/GPS stripping, `429` rate limits, handoff alphabet, XSS/length sanitization, zero-leak API key/contact checks.
   - `tests/test_efficiency.py` (3 tests): embedding call caching, item limit `<= 50`, event cap `<= 200`.
-  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit).
+  - `tests/test_verification.py` (4 tests), `tests/test_handoff.py` (3 tests), `tests/test_workflow.py` (1 E2E test), `tests/test_accessibility.py` (1 HTML landmark/ARIA audit), `tests/test_health.py` (2 tests: honest `live`/`degraded`/`mock` Gemini status).
 
 ### 5. Accessibility
 - **Semantic HTML & ARIA:** `static/index.html` declares `<html lang="en">`, a skip link (`#main-content`), a single `<main>` landmark, `aria-live="polite"` regions (`#nav-unread-badge`, `#toast-root`), `aria-label` on icon-only buttons, and zero positive `tabindex` values—verified by `tests/test_accessibility.py`.
@@ -222,7 +222,7 @@ This repository was engineered using **Google Antigravity's parallel multi-agent
 ## Quickstart (3 Commands, Works Offline in Mock Mode)
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python seed.py
 uvicorn app.main:app --reload --port 8000
 ```
@@ -239,7 +239,7 @@ Open `http://localhost:8000` in your browser. No `GEMINI_API_KEY` is required—
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Gemini embedding model for semantic similarity |
 | `DATABASE_URL` | `sqlite:///data/app.db` | SQLAlchemy database connection URL |
 | `MEDIA_DIR` | `data/media` | Directory for `private/` and `public/` uploaded images |
-| `PORT` | `8000` | HTTP port (automatically injected by Google Cloud Run) |
+| `PORT` | `8080` | HTTP port (automatically injected by Google Cloud Run) |
 
 ### Running Tests & Seeding
 
@@ -259,12 +259,16 @@ printf '%s' "your_api_key_here" | gcloud secrets create gemini-api-key --data-fi
 # Build via Cloud Build and deploy to Cloud Run
 gcloud run deploy lost-and-found-detective \
   --source . \
-  --platform managed \
   --region asia-south1 \
   --allow-unauthenticated \
-  --set-env-vars MOCK_MODE=false \
-  --set-secrets GEMINI_API_KEY=gemini-api-key:latest
+  --set-secrets GEMINI_API_KEY=gemini-api-key:latest \
+  --min-instances 1 --max-instances 1 \
+  --memory 1Gi
 ```
+
+- The container runs as a non-root user, listens on `$PORT`, and runs `python seed.py --if-empty` on boot so a fresh instance always has the demo campus data.
+- `--max-instances 1` is deliberate: SQLite lives on the instance, so a single always-warm instance keeps every visitor on the same data. Swapping `DATABASE_URL` to Cloud SQL lifts this limit.
+- `GET /health` reports `gemini_status`: `live` (Gemini calls succeeding), `degraded` (key set but the last call fell back, e.g. quota exhausted), or `mock` (no key).
 
 ---
 

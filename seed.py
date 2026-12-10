@@ -9,6 +9,7 @@ table and checks that every true pair scores >= 0.65 and every decoy < 0.50.
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -410,5 +411,21 @@ def seed_all() -> bool:
         db.close()
 
 
+def database_is_empty() -> bool:
+    """Return True when the configured database has no items (fresh container boot)."""
+    from app.db import SessionLocal, init_db
+    from app.models import Item
+
+    init_db()
+    db = SessionLocal()
+    try:
+        return db.query(Item).count() == 0
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
+    if "--if-empty" in sys.argv[1:] and not database_is_empty():
+        print("Database already has items; skipping seed.")
+        raise SystemExit(0)
     raise SystemExit(0 if seed_all() else 1)

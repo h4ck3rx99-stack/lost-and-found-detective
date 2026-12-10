@@ -1,34 +1,44 @@
-# Rubric Audit — Backtrack
+# Rubric Audit: Backtrack
 
-Audit performed against the 7 official PromptWars judging parameters.
+Pre-submission audit against the 7 PromptWars judging parameters (2026-12-10).
+Scores are deliberately conservative; every claim points at a file or a command result.
 
-## Parameter Scores
+## Audit evidence
 
-| Parameter | Score | Rationale (Grounded in Codebase) |
-| :--- | :---: | :--- |
-| **Code Quality** | **9 / 10** | Clean separation across `app/models.py`, `app/schemas.py`, `app/services/`, `app/agents/`, and `app/routes/`. Type hints and docstrings are consistent, `requirements.txt` is pinned, and `docs/CONTRACT.md` governs inter-agent interfaces. Minor deduction for in-memory rate-limit state vs. Redis in multi-worker deployments. |
-| **Security** | **9 / 10** | Strong privacy-by-design (`ItemPublic`, blurred `found` photos, `/api/claims/{id}/image` gated behind approval), magic-byte + 8 MB upload validation + EXIF/GPS stripping (`app/services/images.py`), HTML/length sanitization (`app/routes/items.py`), and sliding-window `429` rate limits (`app/routes/claims.py`, `app/routes/handoff.py`). |
-| **Efficiency** | **8.5 / 10** | Embeddings computed once at intake (`app/agents/intake.py`) and persisted in SQLite; item list capped at `50` (`app/routes/items.py`), events capped at `200` (`app/routes/events.py`), and uploads resized to `<= 1024px` JPEG q80. Candidate matching scans open opposite-type items linearly in Python (fine for campus scale; vector index needed at >10k items). |
-| **Testing** | **9.5 / 10** | 26 passing `pytest` tests across scoring, privacy leak detection, security hardening, efficiency, verification, handoff, workflow E2E, and HTML accessibility—all running deterministically in Mock Mode with isolated per-test SQLite DBs (`tests/`). |
-| **Accessibility** | **8.5 / 10** | `static/index.html` has `<html lang="en">`, skip link (`#main-content`), single `<main>`, `aria-live="polite"` regions, `aria-label` on icon buttons, and zero positive `tabindex`. Dynamic JS-rendered views (`static/js/app.js`, `components.js`) could benefit from automated Playwright/axe-core contrast & focus-trap checks. |
-| **Alignment** | **9.5 / 10** | Every requirement in the problem statement is directly implemented: multimodal matching (images, text, time, location), autonomous match scoring, 3-question ownership quiz, notifications, single-use QR handoff, and live `AgentEvent` timeline. |
-| **Google Services** | **9 / 10** | Uses `google-genai` (Gemini Flash + `gemini-embedding-001`), Cloud Run (`Dockerfile` reading `$PORT`), Secret Manager (`GEMINI_API_KEY` env injection), Cloud Logging (`_CloudJsonFormatter` in `app/services/events.py`), Cloud Build (`gcloud run deploy --source .`), Google Maps embed (`static/js/app.js`), and Google Antigravity multi-agent workflow. Live Cloud Run URL still needs to be deployed and pasted into `README.md`. |
+| Check | Result |
+| :--- | :--- |
+| `python -m pytest -v` | 28 passed (26 before the audit plus 2 new `/health` status tests) |
+| `git branch -a` | only `main` (plus `origin/main`) |
+| Repo size | ~1 MB tracked; largest file `seed_images/decoy1.jpg` (77 KB) |
+| Secret scan (`AIza…`, `api_key=`, tracked `.env`) | clean; only a fake key in `tests/test_security.py` used for the leak test |
+| `python seed.py` | 5/5 true pairs score >= 0.65 (0.91-0.97); both decoys score 0.00 (category / time gates) |
+| `/health`, `/docs`, `/`, `/api/items`, `/api/stats` | all 200; public list leaks no `private_attrs`, `reporter_contact` or embeddings |
+| Live Gemini | key valid, embeddings live; **generate calls hit the free-tier daily quota (20 req/day/model)** and silently fell back to mock |
 
-**Overall Weighted Readiness:** **9.0 / 10**
+## Parameter scores
 
----
+| Parameter | Score | Evidence | Gap |
+| :--- | :---: | :--- | :--- |
+| **Code Quality** | 8 / 10 | Layered `app/models.py` / `schemas.py` / `services/` / `agents/` / `routes/`; type hints and docstrings throughout; pinned deps; `docs/CONTRACT.md` is the API source of truth. | `app/services/gemini.py` (~1.1k lines) and `static/js/app.js` (~74 KB) are large single files. |
+| **Security** | 8 / 10 | `ItemPublic` excludes private fields (tested by sentinel leak test); found photos blurred; original photo gated on approval; magic-byte + 8 MB upload checks, EXIF stripped; 429 rate limits; 3-attempt lockout; security headers; key from Secret Manager; non-root container. | No auth (scoped demo decision); in-memory rate limiter; no CSP header. |
+| **Efficiency** | 7.5 / 10 | Embeddings computed once at intake and cached; list/event caps (50/200); images resized to <= 1024px q80; runtime image excludes test deps. | Matcher scans candidates in Python; SQLite pins the service to one instance. |
+| **Testing** | 8.5 / 10 | 28 deterministic Mock-Mode tests: scoring/gates, privacy leaks, security, efficiency, verification, handoff, E2E workflow, a11y markup, health status. | No coverage report; no browser/JS tests. |
+| **Accessibility** | 7.5 / 10 | `lang`, skip link, single `<main>`, `aria-live` regions, labelled icon buttons, no positive `tabindex` (`tests/test_accessibility.py`). | No automated axe/contrast or focus-trap checks on JS-rendered modals. |
+| **Alignment** | 9 / 10 | Every clause covered: images, descriptions, timestamps, locations, autonomous matching, 3-question verification, notifications, QR handoff, orchestrated agent timeline. | Notifications are in-app only (no email/SMS). |
+| **Google Services** | 7.5 / 10 | Gemini (extraction, captions, `gemini-embedding-001`, grading, explanations), Cloud Run, Secret Manager, Cloud Build, Cloud Logging (structured JSON), Maps embed. | Free-tier Gemini quota makes the live demo run `degraded` most of the day; `/health` now says so honestly. |
 
-## Top 10 Fixes Ranked by Impact
+**Overall:** ~8.0 / 10
 
-| Rank | Fix | Impact | Owner | Est. Time |
-| :---: | :--- | :--- | :---: | :---: |
-| **1** | Deploy to Cloud Run with Secret Manager (`gcloud run deploy --source . --set-secrets GEMINI_API_KEY=gemini-api-key:latest`) and replace the live demo URL placeholder in `README.md`. | **Critical** — required for live URL submission & judging. | **D** | 10 min |
-| **2** | Capture and commit 3 real UI screenshots into `docs/screenshots/` and update the screenshot placeholders in `README.md`. | **High** — gives AI/human repo reviewers immediate visual proof. | **C / D** | 10 min |
-| **3** | Add a dedicated `handoff_expires_at` column on `Claim` (`app/models.py`) instead of inferring expiry from `created_at` so approval-to-handoff TTL is explicit. | **Medium** — cleaner domain modeling for expiring codes. | **B** | 15 min |
-| **4** | Add `pytest-cov` coverage report badge/output and run a quick `axe-core` / Playwright keyboard-navigation check on dynamically rendered modals in `static/js/app.js`. | **Medium** — verifies SPA modal focus trapping & contrast. | **C / D** | 20 min |
-| **5** | Add HTTP security headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`) in `app/main.py`. | **Medium** — hardens FastAPI responses against clickjacking/MIME sniffing. | **A / B** | 10 min |
-| **6** | Add `offset` / cursor pagination metadata (`X-Total-Count` or paginated envelope) on `GET /api/items` for large campuses. | **Low-Medium** — improves scalability beyond 50 items. | **A** | 15 min |
-| **7** | Pre-filter candidate items in SQL by `category` and `occurred_at >= lost.occurred_at - 2h` inside `MatcherAgent.find_matches` (`app/agents/matcher.py`) before Python cosine loops. | **Low-Medium** — reduces memory/CPU on large item tables. | **A** | 15 min |
-| **8** | Add a `.env.example` file (if missing) listing all 7 env vars (`GEMINI_API_KEY`, `MOCK_MODE`, `GEMINI_MODEL`, `GEMINI_EMBED_MODEL`, `DATABASE_URL`, `MEDIA_DIR`, `PORT`). | **Low** — improves developer onboarding & `AGENTS.md` compliance. | **D** | 5 min |
-| **9** | Persist rate-limiter state or add Cloud Armor / reverse-proxy rate limiting for multi-instance Cloud Run scaling. | **Low** — in-memory limiter is per-container instance. | **B** | 25 min |
-| **10** | Add a `GET /api/items/{id}/matches` empty-state UI hint in `static/js/app.js` explaining why decoys were filtered by category/time gates. | **Low** — improves judge clarity during live demo. | **C** | 10 min |
+## Fixes applied in this pass
+
+1. CORS: `allow_origins=*` with `allow_credentials=True` (invalid, unsafe) changed to credentials off and explicit methods/headers (`app/main.py`).
+2. `/health` now reports `gemini_status` (`live` / `degraded` / `mock`) based on the last real call, instead of only the configured mode (`app/services/gemini.py`, `app/schemas.py`, `tests/test_health.py`).
+3. Docker: no empty `GEMINI_API_KEY` baked into ENV; runtime-only `requirements.txt` (test deps moved to `requirements-dev.txt`); `seed.py --if-empty` replaces the inline Python CMD and can no longer block startup; `--proxy-headers` for Cloud Run.
+4. `.dockerignore` / `.gitignore` now exclude `data/`, `raw_photos/`, `.claude/`, tool caches and docs/tests from the image.
+5. Deploy uses `--max-instances 1` so every visitor sees the same SQLite data (documented in README).
+
+## Recommended next steps
+
+1. Put the Gemini key on a billed project (or reduce seed-time calls) so the live demo stays `live`.
+2. Move persistence to Cloud SQL / Firestore to allow horizontal scaling.
+3. Add axe-core/Playwright checks for keyboard and contrast on the JS-rendered views.

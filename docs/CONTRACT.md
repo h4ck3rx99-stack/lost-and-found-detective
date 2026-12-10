@@ -42,6 +42,7 @@ Service liveness and configuration check.
 {
   "status": "ok",
   "mock_mode": true,
+  "gemini_status": "mock",
   "app_name": "Backtrack",
   "version": "0.1.0"
 }
