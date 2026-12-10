@@ -129,13 +129,27 @@ class NotifierAgent:
         matches: list[Match],
     ) -> list[Notification]:
         """Notify both lost and found reporters for matches meeting notify threshold."""
-        created: list[Notification] = []
-        for match in matches:
-            if float(match.total_score) < settings.MATCH_NOTIFY_THRESHOLD:
-                continue
+        high_matches = [
+            m for m in matches if float(m.total_score) >= settings.MATCH_NOTIFY_THRESHOLD
+        ]
+        if not high_matches:
+            return []
 
-            lost_item = match.lost_item or db.get(Item, match.lost_item_id)
-            found_item = match.found_item or db.get(Item, match.found_item_id)
+        missing_ids: set[int] = set()
+        for match in high_matches:
+            if match.lost_item is None:
+                missing_ids.add(match.lost_item_id)
+            if match.found_item is None:
+                missing_ids.add(match.found_item_id)
+        items_by_id: dict[int, Item] = {}
+        if missing_ids:
+            loaded_items = db.query(Item).filter(Item.id.in_(missing_ids)).all()
+            items_by_id = {it.id: it for it in loaded_items}
+
+        created: list[Notification] = []
+        for match in high_matches:
+            lost_item = match.lost_item or items_by_id.get(match.lost_item_id)
+            found_item = match.found_item or items_by_id.get(match.found_item_id)
             if lost_item is None or found_item is None:
                 continue
 

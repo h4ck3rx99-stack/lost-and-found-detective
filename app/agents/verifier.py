@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
 from app.models import Claim, Item
@@ -282,7 +282,12 @@ class VerifierAgent:
         answers: list[str],
     ) -> dict[str, Any]:
         """Grade 3 verification answers, update claim status/attempts, and assess risk."""
-        claim = db.get(Claim, claim_id)
+        claim = (
+            db.query(Claim)
+            .options(selectinload(Claim.found_item))
+            .filter(Claim.id == claim_id)
+            .one_or_none()
+        )
         if claim is None:
             raise VerificationError(404, "Claim not found.")
 
@@ -298,7 +303,7 @@ class VerifierAgent:
                 "Claim is locked due to exceeding maximum verification attempts.",
             )
 
-        found_item = db.get(Item, claim.found_item_id)
+        found_item = claim.found_item or db.get(Item, claim.found_item_id)
         if found_item is None:
             raise VerificationError(404, "Associated found item not found.")
         if found_item.status == "returned":

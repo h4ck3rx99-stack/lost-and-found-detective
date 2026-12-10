@@ -17,8 +17,8 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 @router.get("", response_model=list[AgentEventOut])
 def list_events(
     db: Annotated[Session, Depends(get_db)],
-    item_id: Annotated[int | None, Query()] = None,
-    claim_id: Annotated[int | None, Query()] = None,
+    item_id: Annotated[int | None, Query(ge=1)] = None,
+    claim_id: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[AgentEventOut]:
     """List agent events optionally filtered by item or claim, newest first."""

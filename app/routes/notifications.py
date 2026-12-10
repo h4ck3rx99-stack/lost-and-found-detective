@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 @router.get("", response_model=list[NotificationOut])
 def list_notifications(
-    contact: Annotated[str, Query(min_length=1)],
+    contact: Annotated[str, Query(min_length=1, max_length=120, pattern=r".*\S.*")],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[NotificationOut]:
     """List notifications for a specific contact identifier, newest first."""
@@ -39,7 +39,7 @@ def list_notifications(
 
 @router.post("/{notification_id}/read", response_model=OkOut)
 def mark_notification_read(
-    notification_id: int,
+    notification_id: Annotated[int, Path(ge=1)],
     db: Annotated[Session, Depends(get_db)],
 ) -> OkOut:
     """Mark a notification as read."""

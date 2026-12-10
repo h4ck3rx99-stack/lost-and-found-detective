@@ -1,18 +1,19 @@
-"""Ownership verification claim routes."""
+"""Ownership verification claim routes with rate limiting and Pydantic validation."""
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from pathlib import Path as FsPath
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
+from pydantic import Field, field_validator
+from sqlalchemy.orm import Session, selectinload
 
 from app.agents.verifier import VerificationError
 from app.db import get_db
-from app.models import Claim, Item
+from app.models import Claim
 from app.orchestrator import Orchestrator
 from app.schemas import (
     ClaimAnswersIn,
@@ -21,6 +22,7 @@ from app.schemas import (
     ClaimCreateOut,
     HandoffOut,
 )
+from app.services.events import enforce_rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +35,54 @@ _MEDIA_TYPES: dict[str, str] = {
     ".webp": "image/webp",
 }
 
+_ANSWER_RATE_LIMIT_PER_CLAIM = 10
+_ANSWER_RATE_LIMIT_PER_IP = 40
+_RATE_WINDOW_SECONDS = 60.0
+
+
+class ValidatedClaimCreateIn(ClaimCreateIn):
+    """Strict input validation for initiating a claim."""
+
+    found_item_id: int = Field(ge=1)
+    lost_item_id: int | None = Field(default=None, ge=1)
+
+    @field_validator("claimant_name", "claimant_contact")
+    @classmethod
+    def _strip_non_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+
+class ValidatedClaimAnswersIn(ClaimAnswersIn):
+    """Strict input validation for claim answer submissions."""
+
+    @field_validator("answers")
+    @classmethod
+    def _validate_answers(cls, values: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for entry in values:
+            text = entry.strip()
+            if len(text) > 1000:
+                raise ValueError("Each answer must be 1000 characters or fewer.")
+            cleaned.append(text)
+        return cleaned
+
+
+def _extract_client_ip(request: Request) -> str:
+    """Resolve client IP from X-Forwarded-For or socket peer address."""
+    forwarded = request.headers.get("x-forwarded-for", "").strip()
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
 
 @router.post("", response_model=ClaimCreateOut, status_code=status.HTTP_201_CREATED)
 def create_claim(
-    payload: ClaimCreateIn,
+    payload: ValidatedClaimCreateIn,
     db: Annotated[Session, Depends(get_db)],
 ) -> ClaimCreateOut:
     """Initiate an ownership claim on a found item and generate 3 questions."""
@@ -61,11 +107,32 @@ def create_claim(
 
 @router.post("/{claim_id}/answers", response_model=ClaimAnswersOut)
 def submit_claim_answers(
-    claim_id: int,
-    payload: ClaimAnswersIn,
+    claim_id: Annotated[int, Path(ge=1)],
+    payload: ValidatedClaimAnswersIn,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> ClaimAnswersOut:
     """Grade claim verification answers and issue handoff code on approval."""
+    client_ip = _extract_client_ip(request)
+    for key, limit in (
+        (f"answers:claim:{claim_id}", _ANSWER_RATE_LIMIT_PER_CLAIM),
+        (f"answers:ip:{client_ip}", _ANSWER_RATE_LIMIT_PER_IP),
+    ):
+        retry_after = enforce_rate_limit(
+            key,
+            limit=limit,
+            window_seconds=_RATE_WINDOW_SECONDS,
+            agent="VerifierAgent",
+            action="answers_rate_limited",
+            claim_id=claim_id,
+        )
+        if retry_after is not None:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many verification attempts. Please try again shortly.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
     try:
         result = Orchestrator.on_answers_submitted(
             db=db,
@@ -97,11 +164,16 @@ def submit_claim_answers(
 
 @router.get("/{claim_id}/image")
 def get_verified_claim_image(
-    claim_id: int,
+    claim_id: Annotated[int, Path(ge=1)],
     db: Annotated[Session, Depends(get_db)],
 ) -> FileResponse:
     """Serve the unblurred original item image only after claim approval."""
-    claim = db.get(Claim, claim_id)
+    claim = (
+        db.query(Claim)
+        .options(selectinload(Claim.found_item))
+        .filter(Claim.id == claim_id)
+        .one_or_none()
+    )
     if claim is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -114,19 +186,23 @@ def get_verified_claim_image(
             detail="Full item image is only available after claim approval.",
         )
 
-    found_item = db.get(Item, claim.found_item_id)
+    found_item = claim.found_item
     if found_item is None or not found_item.image_path:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Original item image not found.",
         )
 
-    image_path = Path(found_item.image_path)
+    image_path = FsPath(found_item.image_path)
     if not image_path.is_file():
         logger.warning(
-            "Verified claim_id=%s image missing on disk at %s",
-            claim_id,
-            image_path,
+            "verified_claim_image_missing",
+            extra={
+                "agent": "VerifierAgent",
+                "action": "image_missing",
+                "item_id": found_item.id,
+                "claim_id": claim_id,
+            },
         )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

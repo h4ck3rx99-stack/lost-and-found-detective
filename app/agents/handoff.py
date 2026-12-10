@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import io
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
 import qrcode
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import AgentEvent, Claim, Item
 from app.services.events import log_event
@@ -162,11 +163,19 @@ class HandoffAgent:
         if not normalized:
             raise HandoffError(400, "Handoff code is required.")
 
-        claim = (
+        candidates = (
             db.query(Claim)
-            .filter(Claim.handoff_code == normalized)
-            .one_or_none()
+            .options(selectinload(Claim.found_item), selectinload(Claim.lost_item))
+            .filter(Claim.handoff_code.isnot(None))
+            .all()
         )
+        normalized_bytes = normalized.encode("utf-8")
+        claim: Claim | None = None
+        for candidate in candidates:
+            stored = (candidate.handoff_code or "").strip().upper().encode("utf-8")
+            if hmac.compare_digest(stored, normalized_bytes):
+                claim = candidate
+
         if claim is None:
             raise HandoffError(404, "Unknown handoff code.")
 
@@ -179,7 +188,7 @@ class HandoffAgent:
         if cls._is_expired(db, claim):
             raise HandoffError(410, "Handoff code has expired after 48 hours.")
 
-        found_item = db.get(Item, claim.found_item_id)
+        found_item = claim.found_item or db.get(Item, claim.found_item_id)
         if found_item is None:
             raise HandoffError(404, "Found item associated with claim no longer exists.")
 
@@ -188,7 +197,7 @@ class HandoffAgent:
 
         lost_item: Item | None = None
         if claim.lost_item_id is not None:
-            lost_item = db.get(Item, claim.lost_item_id)
+            lost_item = claim.lost_item or db.get(Item, claim.lost_item_id)
             if lost_item is not None:
                 lost_item.status = "returned"
 
